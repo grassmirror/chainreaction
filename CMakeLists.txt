@@ -49,6 +49,13 @@ juce_add_plugin(ChainReaction
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
 )
 
+# JetBrains Mono (SIL Open Font License, see Resources/Fonts/OFL.txt) is embedded for the whole UI.
+juce_add_binary_data(ChainReactionFonts
+    SOURCES
+        Resources/Fonts/JetBrainsMono-Regular.ttf
+        Resources/Fonts/JetBrainsMono-Bold.ttf
+)
+
 target_sources(ChainReaction
     PRIVATE
         Source/PluginProcessor.cpp
@@ -75,6 +82,7 @@ target_compile_definitions(ChainReaction
 
 target_link_libraries(ChainReaction
     PRIVATE
+        ChainReactionFonts
         juce::juce_audio_utils
         juce::juce_dsp
     PUBLIC

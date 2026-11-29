@@ -1,5 +1,6 @@
 #pragma once
 
+#include "ChainLookAndFeel.h"
 #include "PatchGraphComponent.h"
 #include "PluginProcessor.h"
 
@@ -58,12 +59,52 @@ private:
     Envelope env;
 };
 
+/** Six lockable values; each row is a switch plus the value it forces. */
+class LockEditor : public juce::Component
+{
+public:
+    LockEditor();
+
+    void setLocks (const LockSet& l);
+    LockSet getLocks() const;
+    void resized() override;
+
+    std::function<void()> onChange;
+
+    static constexpr int rowHeight = 30;
+    static constexpr int numRows = 6;
+
+private:
+    struct Row
+    {
+        juce::ToggleButton toggle;
+        juce::Slider slider;
+    };
+    std::array<Row, numRows> rows;
+    void refreshEnablement();
+};
+
+/** 16 cells, one per 16th in the bar. Cells with locks are lit; click to edit. */
+class StepStrip : public juce::Component
+{
+public:
+    void setState (int selectedStep, const std::array<bool, lockSteps>& locked);
+    void paint (juce::Graphics& g) override;
+    void mouseDown (const juce::MouseEvent& e) override;
+
+    std::function<void (int)> onSelect;
+
+private:
+    int selected = 0;
+    std::array<bool, lockSteps> hasLock {};
+};
+
 class ChainReactionAudioProcessorEditor : public juce::AudioProcessorEditor,
                                           private juce::Timer
 {
 public:
     explicit ChainReactionAudioProcessorEditor (ChainReactionAudioProcessor&);
-    ~ChainReactionAudioProcessorEditor() override = default;
+    ~ChainReactionAudioProcessorEditor() override;
 
     void paint (juce::Graphics&) override;
     void resized() override;
@@ -81,6 +122,8 @@ private:
     void layoutInspector (juce::Rectangle<int> area);
     void applyNodeFromUi();
     void applyWireFromUi();
+    void applyStepLockFromUi();
+    void refreshStepStrip (const DrumNode& n);
     void loadSampleIntoSelected();
     void saveUserPreset();
     void loadUserPreset();
@@ -89,6 +132,9 @@ private:
 
     juce::Rectangle<int> inspectorBounds() const;
     juce::Rectangle<int> bottomBounds() const;
+
+    // Declared first so it outlives every child that uses it.
+    juce::SharedResourcePointer<ChainLookAndFeel> lookAndFeel;
 
     ChainReactionAudioProcessor& proc;
     PatchGraphComponent graph;
@@ -110,6 +156,7 @@ private:
     LabeledSlider bpmSlider { "BPM" };
     LabeledSlider chaosSlider { "Chaos" };
     LabeledSlider swingSlider { "Swing" };
+    LabeledCombo swingGridCombo { "Swing on" };
 
     // Global: tabbed effects
     SegmentedTabs globalTabs { { "Chaos FX", "Delay", "Reverb", "Master" } };
@@ -131,7 +178,7 @@ private:
     LabeledSlider outputSlider { "Output" };
 
     // Inspector: module
-    SegmentedTabs moduleTabs { { "Sound", "Envelope", "FX" } };
+    SegmentedTabs moduleTabs { { "Sound", "Env", "FX", "Feel", "Locks" } };
 
     LabeledCombo kindCombo { "Type" };
     LabeledCombo rollModeCombo { "Roll mode" };
@@ -168,9 +215,29 @@ private:
     LabeledSlider delaySendSlider { "Delay send" };
     LabeledSlider reverbSendSlider { "Reverb send" };
 
+    LabeledSlider ghostChanceSlider { "Ghost chance" };
+    LabeledSlider ghostLevelSlider { "Ghost level" };
+    LabeledSlider flamChanceSlider { "Flam chance" };
+    LabeledSlider flamGapSlider { "Flam gap" };
+    LabeledSlider pitchDriftSlider { "Pitch drift" };
+    LabeledSlider velocityDriftSlider { "Velocity drift" };
+    LabeledSlider chanceDriftSlider { "Chance drift" };
+    LabeledSlider driftRateSlider { "Drift speed" };
+    juce::Label feelHint;
+
+    StepStrip stepStrip;
+    juce::Label stepLockHint;
+    LockEditor stepLockEditor;
+    juce::TextButton clearStepLockButton { "Clear step" };
+    juce::TextButton clearAllStepLocksButton { "Clear all steps" };
+    int lockStep = 0;
+
     // Inspector: wire
     LabeledSlider chanceSlider { "Connection %" };
     LabeledSlider wireDelaySlider { "Delay (16ths)" };
+    juce::Label wireLockHint;
+    LockEditor wireLockEditor;
+    juce::TextButton clearWireLocksButton { "Clear locks" };
 
     juce::String inspectNodeId;
     juce::String inspectWireId;

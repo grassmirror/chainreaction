@@ -39,7 +39,18 @@ private:
     void timerCallback() override;
     void keepNodesInside();
     juce::Rectangle<float> nodeBounds (const DrumNode& n) const;
-    void drawWire (juce::Graphics& g, const Wire& w, const DrumNode* a, const DrumNode* b, bool selected, bool twoWay);
+    struct Chip
+    {
+        juce::Rectangle<float> area;
+        juce::String text;
+        bool selected = false;
+        bool locked = false;
+        juce::String wireId;
+    };
+    std::vector<Chip> lastChips;
+    /** Draws the wire and queues its label chip, nudged along the wire clear of chips already placed. */
+    void drawWire (juce::Graphics& g, const Wire& w, const DrumNode* a, const DrumNode* b, bool selected, bool twoWay,
+                   std::vector<Chip>& chips);
     juce::Line<float> wireLine (const DrumNode& a, const DrumNode& b, bool twoWay) const;
     static bool isTwoWay (const Wire& w, const std::vector<Wire>& wires);
     juce::String hitNodeId (juce::Point<float> p) const;

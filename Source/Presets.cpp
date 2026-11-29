@@ -246,6 +246,7 @@ Patch Presets::slowMoSpace()
     snare.fx.delaySend = 0.12f;
 
     auto ghost = node ("ghost", DrumKind::ghostSnare, 290, 290, 0, 0.12f, RollMode::roll);
+    ghost.label = "GHOST";
     ghost.gain = 0.55f;
     ghost.ghostChance = 0.75f;
     ghost.ghostLevel = 0.3f;
@@ -269,6 +270,7 @@ Patch Presets::slowMoSpace()
     hat.stepLocks[14].delaySend = 0.6f;
 
     auto knock = node ("knock", DrumKind::rim, 530, 230, 0, 0.1f, RollMode::stutter);
+    knock.label = "KNOCK";
     knock.gain = 0.5f;
     knock.pitch = -7.0f;
     knock.tone = { 0.35f, 0.7f, 0.3f };
@@ -283,6 +285,7 @@ Patch Presets::slowMoSpace()
     knock.chanceDrift = 0.4f;
 
     auto perc = node ("drop", DrumKind::perc, 530, 400, 0, 0.0f, RollMode::none);
+    perc.label = "DROP";
     perc.gain = 0.4f;
     perc.pitch = -12.0f;
     perc.tone = { 0.3f, 0.3f, 0.2f };

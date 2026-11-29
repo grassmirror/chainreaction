@@ -374,7 +374,7 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
 
     for (auto& n : patch.nodes)
         if (n.seedEvery > 0 && (stepIndex % n.seedEvery) == 0)
-            pending.push_back ({ n.id, stepIndex, 1.0f });
+            pending.push_back ({ n.id, stepIndex, 1.0f, {} });
 
     std::deque<Pulse> keep;
     while (! pending.empty())

@@ -2,7 +2,7 @@
 
 namespace
 {
-constexpr float nodeW = 124.0f;
+constexpr float nodeW = 136.0f;
 constexpr float nodeH = 64.0f;
 }
 
@@ -97,7 +97,7 @@ juce::Line<float> PatchGraphComponent::wireLine (const DrumNode& a, const DrumNo
 }
 
 void PatchGraphComponent::drawWire (juce::Graphics& g, const Wire& w, const DrumNode* a, const DrumNode* b,
-                                    bool selected, bool twoWay)
+                                    bool selected, bool twoWay, std::vector<Chip>& chips)
 {
     if (a == nullptr || b == nullptr) return;
 
@@ -126,16 +126,42 @@ void PatchGraphComponent::drawWire (juce::Graphics& g, const Wire& w, const Drum
                                     std::abs (delta.x) > 0.001f ? (nodeW * 0.5f) / std::abs (delta.x) : 1.0f,
                                     std::abs (delta.y) > 0.001f ? (nodeH * 0.5f) / std::abs (delta.y) : 1.0f);
     const float visible = 1.0f - 2.0f * exitT;
-    const auto mid = c1 + delta * (twoWay ? exitT + visible * 0.28f : 0.5f);
     const juce::Font chipFont (juce::FontOptions (11.0f).withStyle ("Bold"));
-    const auto text = juce::String ((int) std::round (w.chance * 100.0f)) + ui ("% · ") + juce::String (w.delay);
+    const bool locked = w.locks.any();
+    auto text = juce::String ((int) std::round (w.chance * 100.0f)) + ui ("% · ") + juce::String (w.delay);
+    if (locked)
+        text += ui (" · L");
     const float chipW = juce::GlyphArrangement::getStringWidth (chipFont, text) + 12.0f;
-    juce::Rectangle<float> chip (mid.x - chipW * 0.5f, mid.y - 10.0f, chipW, 20.0f);
-    g.setColour (juce::Colour (0xee0f1117));
-    g.fillRoundedRectangle (chip, 6.0f);
-    g.setColour (selected ? juce::Colour (0xff3dff9a) : juce::Colour (0xffe8eaef));
-    g.setFont (chipFont);
-    g.drawText (text, chip, juce::Justification::centred);
+
+    auto chipAt = [&] (float f)
+    {
+        const auto mid = c1 + delta * (exitT + visible * f);
+        return juce::Rectangle<float> (mid.x - chipW * 0.5f, mid.y - 10.0f, chipW, 20.0f);
+    };
+    auto clear = [&] (juce::Rectangle<float> r)
+    {
+        for (const auto& c : chips)
+            if (c.area.expanded (2.0f).intersects (r))
+                return false;
+        return true;
+    };
+
+    const float base = twoWay ? 0.28f : 0.5f;
+    auto chip = chipAt (base);
+    for (float f : { base, base - 0.15f, base + 0.15f, base - 0.3f, base + 0.3f })
+    {
+        const auto candidate = chipAt (juce::jlimit (0.05f, 0.95f, f));
+        if (clear (candidate)) { chip = candidate; break; }
+    }
+    if (! clear (chip))
+    {
+        // Short wire with no free spot on it: step sideways instead.
+        const juce::Point<float> normal (-delta.y, delta.x);
+        const auto n = normal / juce::jmax (1.0f, normal.getDistanceFromOrigin());
+        for (int k = 1; k <= 3 && ! clear (chip); ++k)
+            chip = chipAt (base) + n * (22.0f * (float) k);
+    }
+    chips.push_back ({ chip, text, selected, locked, w.id });
 }
 
 void PatchGraphComponent::paint (juce::Graphics& g)
@@ -161,8 +187,25 @@ void PatchGraphComponent::paint (juce::Graphics& g)
         return nullptr;
     };
 
+    std::vector<Chip> chips;
     for (const auto& w : wires)
-        drawWire (g, w, find (w.from), find (w.to), w.id == selectedWire, isTwoWay (w, wires));
+        drawWire (g, w, find (w.from), find (w.to), w.id == selectedWire, isTwoWay (w, wires), chips);
+
+    const juce::Font chipFont (juce::FontOptions (11.0f).withStyle ("Bold"));
+    g.setFont (chipFont);
+    for (const auto& c : chips)
+    {
+        g.setColour (juce::Colour (0xee0f1117));
+        g.fillRoundedRectangle (c.area, 6.0f);
+        if (c.locked)
+        {
+            g.setColour (juce::Colour (0xffff6b4a));
+            g.drawRoundedRectangle (c.area.reduced (0.5f), 6.0f, 1.0f);
+        }
+        g.setColour (c.selected ? juce::Colour (0xff3dff9a) : juce::Colour (0xffe8eaef));
+        g.drawText (c.text, c.area, juce::Justification::centred);
+    }
+    lastChips = chips;
 
     if (wiring)
         if (auto* a = find (wireFrom))
@@ -195,9 +238,34 @@ void PatchGraphComponent::paint (juce::Graphics& g)
             g.fillRoundedRectangle (r.getX() + 10.0f, r.getY() + 5.0f, 18.0f, 2.0f, 1.0f);
         }
 
+        // Badges: G ghost notes, F flams, ~ drift, L step locks.
+        auto titleRow = r.reduced (10.0f, 8.0f).removeFromTop (18.0f);
+        {
+            struct Badge { const char* text; juce::uint32 colour; bool on; };
+            bool anyLock = false;
+            for (const auto& l : n.stepLocks) anyLock = anyLock || l.any();
+            const Badge badges[] = {
+                { "L", 0xffff6b4a, anyLock },
+                { "~", 0xff5ec8ff, n.pitchDrift > 0.001f || n.velocityDrift > 0.001f || n.chanceDrift > 0.001f },
+                { "F", 0xffffc857, n.flamChance > 0.001f },
+                { "G", 0xffb69cff, n.ghostChance > 0.001f },
+            };
+            g.setFont (juce::FontOptions (9.0f).withStyle ("Bold"));
+            for (const auto& b : badges)
+            {
+                if (! b.on) continue;
+                auto pill = titleRow.removeFromRight (13.0f).withSizeKeepingCentre (13.0f, 13.0f);
+                titleRow.removeFromRight (3.0f);
+                g.setColour (juce::Colour (b.colour).withAlpha (0.18f));
+                g.fillRoundedRectangle (pill, 3.0f);
+                g.setColour (juce::Colour (b.colour));
+                g.drawText (b.text, pill, juce::Justification::centred);
+            }
+        }
+
         g.setColour (juce::Colour (0xfff4f6fb));
         g.setFont (juce::FontOptions (13.0f).withStyle ("Bold"));
-        g.drawText (n.label, r.reduced (10.0f, 8.0f).removeFromTop (18.0f), juce::Justification::centredLeft);
+        g.drawText (n.label, titleRow, juce::Justification::centredLeft);
 
         g.setColour (emptySample ? juce::Colour (0xff5ec8ff) : juce::Colour (0xff8b93a7));
         g.setFont (juce::FontOptions (10.0f));
@@ -206,11 +274,14 @@ void PatchGraphComponent::paint (juce::Graphics& g)
             meta = "Drop a sample here";
         else
         {
-            meta = n.useSample ? "SAMPLE" : drumKindName (n.kind);
+            const juce::String kindName = n.useSample ? "SAMPLE" : drumKindName (n.kind);
+            meta = kindName.equalsIgnoreCase (n.label) ? juce::String() : kindName;
             if (n.seedEvery > 0)
-                meta += ui (" · seed ") + juce::String (n.seedEvery);
+                meta += juce::String (meta.isEmpty() ? "" : ui (" · ")) + "seed " + juce::String (n.seedEvery);
             if (n.rollMode != RollMode::none && n.rollChance > 0.001f)
-                meta += ui (" · ") + juce::String (rollModeName (n.rollMode)).toLowerCase();
+                meta += juce::String (meta.isEmpty() ? "" : ui (" · ")) + juce::String (rollModeName (n.rollMode)).toLowerCase();
+            if (meta.isEmpty())
+                meta = "follows wires";
         }
         g.drawText (meta, r.reduced (10.0f, 8.0f).removeFromBottom (20.0f), juce::Justification::centredLeft);
     }
@@ -231,7 +302,7 @@ void PatchGraphComponent::paint (juce::Graphics& g)
 
     g.setColour (juce::Colour (0xff6b7280));
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText (ui ("Drag modules  ·  Shift-drag to wire  ·  Drop audio on a module, or on empty space for a new Sample  ·  Click a wire to edit %"),
+    g.drawText (ui ("Drag modules · Shift-drag to connect · Drop audio for a Sample · Click a connection to edit it"),
                 getLocalBounds().removeFromBottom (24).reduced (14, 0),
                 juce::Justification::centredLeft);
 }
@@ -276,6 +347,15 @@ void PatchGraphComponent::mouseDown (const juce::MouseEvent& e)
             if (n.id == id) return &n;
         return nullptr;
     };
+    auto chipHit = [&] (const Wire& w)
+    {
+        for (const auto& c : lastChips)
+            if (c.wireId == w.id && c.area.contains (p))
+                return true;
+        return false;
+    };
+    // Chips first: they are drawn on top and may sit off their line.
+    for (int pass = 0; pass < 2; ++pass)
     for (auto& w : wires)
     {
         auto* a = findN (w.from);
@@ -283,7 +363,7 @@ void PatchGraphComponent::mouseDown (const juce::MouseEvent& e)
         if (a == nullptr || b == nullptr) continue;
         const auto line = wireLine (*a, *b, isTwoWay (w, wires));
         juce::Point<float> ignored;
-        if (line.getDistanceFromPoint (p, ignored) < 7.0f)
+        if (pass == 0 ? chipHit (w) : line.getDistanceFromPoint (p, ignored) < 7.0f)
         {
             selectedWire = w.id;
             selectedNode = {};

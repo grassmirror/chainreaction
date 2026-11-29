@@ -56,6 +56,18 @@ void setHz (juce::Slider& s)
     };
 }
 
+void styleSlider (juce::Slider& slider, juce::Colour thumb, juce::Colour track)
+{
+    slider.setSliderStyle (juce::Slider::LinearHorizontal);
+    slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 18);
+    slider.setColour (juce::Slider::thumbColourId, thumb);
+    slider.setColour (juce::Slider::trackColourId, track);
+    slider.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
+    slider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (textMain));
+    slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0e1118));
+    slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (stroke));
+}
+
 void setSemis (juce::Slider& s, double lo, double hi)
 {
     s.setRange (lo, hi, 0.1);
@@ -74,14 +86,7 @@ LabeledSlider::LabeledSlider (const juce::String& labelText)
     label.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (label);
 
-    slider.setSliderStyle (juce::Slider::LinearHorizontal);
-    slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 18);
-    slider.setColour (juce::Slider::thumbColourId, juce::Colour (accent));
-    slider.setColour (juce::Slider::trackColourId, juce::Colour (0xff2f6b52));
-    slider.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
-    slider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (textMain));
-    slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0e1118));
-    slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (stroke));
+    styleSlider (slider, juce::Colour (accent), juce::Colour (0xff2f6b52));
     addAndMakeVisible (slider);
 }
 
@@ -219,11 +224,130 @@ void EnvelopeView::paint (juce::Graphics& g)
 }
 
 //==============================================================================
+LockEditor::LockEditor()
+{
+    const char* names[numRows] = { "Delay send", "Reverb send", "Cutoff", "Pitch", "Decay", "Level" };
+    for (int i = 0; i < numRows; ++i)
+    {
+        auto& row = rows[(size_t) i];
+        row.toggle.setButtonText (names[i]);
+        row.toggle.setColour (juce::ToggleButton::textColourId, juce::Colour (textMain));
+        row.toggle.setColour (juce::ToggleButton::tickColourId, juce::Colour (accentWarm));
+        row.toggle.setColour (juce::ToggleButton::tickDisabledColourId, juce::Colour (textMuted));
+        row.toggle.onClick = [this]
+        {
+            refreshEnablement();
+            if (onChange) onChange();
+        };
+        styleSlider (row.slider, juce::Colour (accentWarm), juce::Colour (0xff6b3426));
+        row.slider.onValueChange = [this] { if (onChange) onChange(); };
+        addAndMakeVisible (row.toggle);
+        addAndMakeVisible (row.slider);
+    }
+
+    setPercent (rows[0].slider);
+    setPercent (rows[1].slider);
+    setHz (rows[2].slider);
+    setSemis (rows[3].slider, -24.0, 24.0);
+    auto& decay = rows[4].slider;
+    decay.setRange (0.25, 4.0, 0.01);
+    decay.setSkewFactorFromMidPoint (1.0);
+    decay.textFromValueFunction = [] (double v) { return ui ("×") + juce::String (v, 2); };
+    decay.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue(); };
+    setPercent (rows[5].slider, 0.0, 1.5);
+    for (auto& row : rows)
+        row.slider.updateText();
+    refreshEnablement();
+}
+
+void LockEditor::setLocks (const LockSet& l)
+{
+    const auto n = juce::dontSendNotification;
+    rows[0].toggle.setToggleState (l.delayOn, n);  rows[0].slider.setValue (l.delaySend, n);
+    rows[1].toggle.setToggleState (l.reverbOn, n); rows[1].slider.setValue (l.reverbSend, n);
+    rows[2].toggle.setToggleState (l.filterOn, n); rows[2].slider.setValue (l.cutoffHz, n);
+    rows[3].toggle.setToggleState (l.pitchOn, n);  rows[3].slider.setValue (l.pitchSemis, n);
+    rows[4].toggle.setToggleState (l.decayOn, n);  rows[4].slider.setValue (l.decayScale, n);
+    rows[5].toggle.setToggleState (l.levelOn, n);  rows[5].slider.setValue (l.level, n);
+    refreshEnablement();
+}
+
+LockSet LockEditor::getLocks() const
+{
+    LockSet l;
+    l.delayOn = rows[0].toggle.getToggleState();  l.delaySend = (float) rows[0].slider.getValue();
+    l.reverbOn = rows[1].toggle.getToggleState(); l.reverbSend = (float) rows[1].slider.getValue();
+    l.filterOn = rows[2].toggle.getToggleState(); l.cutoffHz = (float) rows[2].slider.getValue();
+    l.pitchOn = rows[3].toggle.getToggleState();  l.pitchSemis = (float) rows[3].slider.getValue();
+    l.decayOn = rows[4].toggle.getToggleState();  l.decayScale = (float) rows[4].slider.getValue();
+    l.levelOn = rows[5].toggle.getToggleState();  l.level = (float) rows[5].slider.getValue();
+    return l;
+}
+
+void LockEditor::refreshEnablement()
+{
+    for (auto& row : rows)
+        row.slider.setAlpha (row.toggle.getToggleState() ? 1.0f : 0.35f);
+}
+
+void LockEditor::resized()
+{
+    auto r = getLocalBounds();
+    for (auto& row : rows)
+    {
+        auto line = r.removeFromTop (rowHeight - 4);
+        r.removeFromTop (4);
+        row.toggle.setBounds (line.removeFromLeft (128));
+        row.slider.setBounds (line.withSizeKeepingCentre (line.getWidth(), 22));
+    }
+}
+
+void StepStrip::setState (int selectedStep, const std::array<bool, lockSteps>& locked)
+{
+    selected = selectedStep;
+    hasLock = locked;
+    repaint();
+}
+
+void StepStrip::paint (juce::Graphics& g)
+{
+    const float w = (float) getWidth() / (float) lockSteps;
+    g.setFont (juce::FontOptions (9.0f).withStyle ("Bold"));
+    for (int i = 0; i < lockSteps; ++i)
+    {
+        auto cell = juce::Rectangle<float> ((float) i * w, 0.0f, w, (float) getHeight()).reduced (1.5f, 0.0f);
+        const bool on = hasLock[(size_t) i];
+        g.setColour (on ? juce::Colour (accentWarm).withAlpha (0.35f)
+                        : juce::Colour (i % 4 == 0 ? 0xff1d2331 : 0xff11151d));
+        g.fillRoundedRectangle (cell, 4.0f);
+        if (i == selected)
+        {
+            g.setColour (juce::Colour (accent));
+            g.drawRoundedRectangle (cell.reduced (0.5f), 4.0f, 1.5f);
+        }
+        g.setColour (on ? juce::Colour (textMain) : juce::Colour (textMuted));
+        g.drawText (juce::String (i + 1), cell, juce::Justification::centred);
+    }
+}
+
+void StepStrip::mouseDown (const juce::MouseEvent& e)
+{
+    const int step = juce::jlimit (0, lockSteps - 1, (int) ((float) e.x / ((float) getWidth() / (float) lockSteps)));
+    if (onSelect) onSelect (step);
+}
+
+//==============================================================================
 ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReactionAudioProcessor& p)
     : AudioProcessorEditor (&p),
       proc (p),
       graph (p.getEngine())
 {
+    // Text drawn straight into Graphics resolves fonts through the default LookAndFeel.
+    ++lookAndFeel->openEditors;
+    juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel.getObject());
+    juce::Typeface::clearTypefaceCache();
+    setLookAndFeel (&lookAndFeel.getObject());
+
     brandLabel.setText ("CHAIN REACTION", juce::dontSendNotification);
     brandLabel.setFont (juce::FontOptions (24.0f).withStyle ("Bold"));
     brandLabel.setColour (juce::Label::textColourId, juce::Colour (textMain));
@@ -340,7 +464,11 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     bpmSlider.getSlider().setRange (60.0, 240.0, 0.1);
     bpmSlider.getSlider().setTextValueSuffix (" bpm");
     setPercent (chaosSlider.getSlider());
-    setPercent (swingSlider.getSlider());
+    auto& swing = swingSlider.getSlider();
+    swing.setRange (0.0, 1.0, 0.01);
+    swing.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (50.0 + v * 25.0)) + " %"; };
+    swing.valueFromTextFunction = [] (const juce::String& t) { return (t.getDoubleValue() - 50.0) / 25.0; };
+    swingGridCombo.getCombo().addItemList ({ "16ths", "8ths" }, 1);
     setPercent (dropoutSlider.getSlider(), 0.0, 0.5);
     setPercent (tapeSlider.getSlider(), 0.0, 0.4);
     setPercent (throwSlider.getSlider(), 0.0, 0.5);
@@ -391,6 +519,8 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     delayTimeCombo.getCombo().onChange = [this] { pushSettings(); };
     for (auto* s : { &bpmSlider, &chaosSlider, &swingSlider })
         s->setVisible (true);
+    addAndMakeVisible (swingGridCombo);
+    swingGridCombo.getCombo().onChange = [this] { pushSettings(); };
 
     addAndMakeVisible (globalTabs);
     globalTabs.onChange = [this] (int) { updateBottomVisibility(); };
@@ -446,10 +576,50 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     setPercent (delaySendSlider.getSlider());
     setPercent (reverbSendSlider.getSlider());
 
+    setPercent (ghostChanceSlider.getSlider());
+    setPercent (ghostLevelSlider.getSlider(), 0.05, 1.0);
+    setPercent (flamChanceSlider.getSlider());
+    setMs (flamGapSlider.getSlider(), 5.0, 80.0, 25.0);
+    auto& pd = pitchDriftSlider.getSlider();
+    pd.setRange (0.0, 12.0, 0.05);
+    pd.setSkewFactorFromMidPoint (1.5);
+    pd.textFromValueFunction = [] (double v) { return v < 0.01 ? juce::String ("Off") : ui ("±") + juce::String (v, 2) + " st"; };
+    pd.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue(); };
+    setPercent (velocityDriftSlider.getSlider());
+    setPercent (chanceDriftSlider.getSlider());
+    auto& rate = driftRateSlider.getSlider();
+    rate.setRange (0.0, 1.0, 0.01);
+    rate.textFromValueFunction = [] (double v)
+    {
+        const double steps = 128.0 * std::pow (1.0 / 32.0, v);
+        return steps >= 16.0 ? juce::String (steps / 16.0, 1) + " bar" : juce::String (steps / 4.0, 1) + " beat";
+    };
+    rate.valueFromTextFunction = [] (const juce::String& t)
+    {
+        const double steps = t.getDoubleValue() * (t.containsIgnoreCase ("bar") ? 16.0 : 4.0);
+        return std::log (juce::jmax (1.0, steps) / 128.0) / std::log (1.0 / 32.0);
+    };
+
+    feelHint.setText ("Ghosts play softer and shorter. A flam adds a quiet grace hit just before the main one. "
+                      "Drift slowly wanders pitch, velocity and this module's outgoing connection odds.",
+                      juce::dontSendNotification);
+    stepLockHint.setJustificationType (juce::Justification::centredLeft);
+    wireLockHint.setText ("Hits arriving through this connection use:", juce::dontSendNotification);
+    for (auto* l : { &feelHint, &stepLockHint, &wireLockHint })
+    {
+        l->setFont (juce::FontOptions (11.0f));
+        l->setColour (juce::Label::textColourId, juce::Colour (textMuted));
+        l->setJustificationType (juce::Justification::topLeft);
+        l->setMinimumHorizontalScale (1.0f);
+        addChildComponent (*l);
+    }
+
     for (auto* s : { &gainSlider, &pitchSlider, &rollSlider, &seedSlider, &toneSlider, &snapSlider, &colorSlider,
                      &sampleStartSlider, &attackSlider, &holdSlider, &decaySlider, &sustainSlider, &gateSlider,
                      &releaseSlider, &curveSlider, &pitchEnvSlider, &pitchEnvTimeSlider, &cutoffSlider,
-                     &resonanceSlider, &driveSlider, &crushSlider, &panSlider, &delaySendSlider, &reverbSendSlider })
+                     &resonanceSlider, &driveSlider, &crushSlider, &panSlider, &delaySendSlider, &reverbSendSlider,
+                     &ghostChanceSlider, &ghostLevelSlider, &flamChanceSlider, &flamGapSlider,
+                     &pitchDriftSlider, &velocityDriftSlider, &chanceDriftSlider, &driftRateSlider })
     {
         addChildComponent (*s);
         s->getSlider().onValueChange = [this] { applyNodeFromUi(); };
@@ -494,6 +664,45 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
         addChildComponent (*s);
         s->getSlider().onValueChange = [this] { applyWireFromUi(); };
     }
+    addChildComponent (wireLockEditor);
+    wireLockEditor.onChange = [this] { applyWireFromUi(); };
+    styleButton (clearWireLocksButton, juce::Colour (textMuted));
+    addChildComponent (clearWireLocksButton);
+    clearWireLocksButton.onClick = [this]
+    {
+        wireLockEditor.setLocks ({});
+        applyWireFromUi();
+    };
+
+    addChildComponent (stepStrip);
+    stepStrip.onSelect = [this] (int step)
+    {
+        lockStep = step;
+        refreshInspectorFromEngine();
+    };
+    addChildComponent (stepLockEditor);
+    stepLockEditor.onChange = [this] { applyStepLockFromUi(); };
+    styleButton (clearStepLockButton, juce::Colour (textMuted));
+    styleButton (clearAllStepLocksButton, juce::Colour (accentWarm));
+    addChildComponent (clearStepLockButton);
+    addChildComponent (clearAllStepLocksButton);
+    clearStepLockButton.onClick = [this]
+    {
+        stepLockEditor.setLocks ({});
+        applyStepLockFromUi();
+    };
+    clearAllStepLocksButton.onClick = [this]
+    {
+        for (auto n : proc.getEngine().getNodes())
+        {
+            if (n.id != inspectNodeId) continue;
+            n.stepLocks = {};
+            proc.getEngine().updateNode (n);
+            showNodeInspector (n);
+            graph.repaint();
+            break;
+        }
+    };
 
     // Custom text formatters only apply on the next value change, so refresh every box once.
     for (auto* child : getChildren())
@@ -512,6 +721,13 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     clearInspector();
     updateBottomVisibility();
     startTimerHz (12);
+}
+
+ChainReactionAudioProcessorEditor::~ChainReactionAudioProcessorEditor()
+{
+    setLookAndFeel (nullptr);
+    if (--lookAndFeel->openEditors == 0)
+        juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
 }
 
 void ChainReactionAudioProcessorEditor::styleButton (juce::TextButton& button, juce::Colour accentColour)
@@ -538,6 +754,7 @@ void ChainReactionAudioProcessorEditor::pushSettings()
     s.bpm = (float) bpmSlider.getSlider().getValue();
     s.chaos = (float) chaosSlider.getSlider().getValue();
     s.swing = (float) swingSlider.getSlider().getValue();
+    s.swingGrid = juce::jmax (0, swingGridCombo.getCombo().getSelectedItemIndex());
     s.damage = (float) damageSlider.getSlider().getValue();
     s.fx.dropout = (float) dropoutSlider.getSlider().getValue();
     s.fx.tapeStop = (float) tapeSlider.getSlider().getValue();
@@ -569,6 +786,7 @@ void ChainReactionAudioProcessorEditor::syncFromEngine()
     bpmSlider.getSlider().setValue (s.bpm, n);
     chaosSlider.getSlider().setValue (s.chaos, n);
     swingSlider.getSlider().setValue (s.swing, n);
+    swingGridCombo.getCombo().setSelectedItemIndex (s.swingGrid, n);
     damageSlider.getSlider().setValue (s.damage, n);
     dropoutSlider.getSlider().setValue (s.fx.dropout, n);
     tapeSlider.getSlider().setValue (s.fx.tapeStop, n);
@@ -668,6 +886,20 @@ void ChainReactionAudioProcessorEditor::showNodeInspector (const DrumNode& node)
     delaySendSlider.getSlider().setValue (node.fx.delaySend, n);
     reverbSendSlider.getSlider().setValue (node.fx.reverbSend, n);
 
+    ghostChanceSlider.getSlider().setValue (node.ghostChance, n);
+    ghostLevelSlider.getSlider().setValue (node.ghostLevel, n);
+    flamChanceSlider.getSlider().setValue (node.flamChance, n);
+    flamGapSlider.getSlider().setValue (node.flamMs, n);
+    pitchDriftSlider.getSlider().setValue (node.pitchDrift, n);
+    velocityDriftSlider.getSlider().setValue (node.velocityDrift, n);
+    chanceDriftSlider.getSlider().setValue (node.chanceDrift, n);
+    driftRateSlider.getSlider().setValue (node.driftRate, n);
+    ghostLevelSlider.setEnabled (node.ghostChance > 0.001f);
+    flamGapSlider.setEnabled (node.flamChance > 0.001f);
+
+    stepLockEditor.setLocks (node.stepLocks[(size_t) lockStep]);
+    refreshStepStrip (node);
+
     sampleStartSlider.setEnabled (node.useSample);
     reverseToggle.setEnabled (node.useSample);
     clearSampleButton.setEnabled (node.useSample);
@@ -700,6 +932,7 @@ void ChainReactionAudioProcessorEditor::showWireInspector (const Wire& w)
     inspectorHint.setText (ui ("Connection · ") + fromLabel + ui (" → ") + toLabel, juce::dontSendNotification);
     chanceSlider.getSlider().setValue (w.chance, juce::dontSendNotification);
     wireDelaySlider.getSlider().setValue (w.delay, juce::dontSendNotification);
+    wireLockEditor.setLocks (w.locks);
     syncing = false;
 
     if (changedTarget)
@@ -752,6 +985,17 @@ void ChainReactionAudioProcessorEditor::applyNodeFromUi()
         n.fx.delaySend = (float) delaySendSlider.getSlider().getValue();
         n.fx.reverbSend = (float) reverbSendSlider.getSlider().getValue();
 
+        n.ghostChance = (float) ghostChanceSlider.getSlider().getValue();
+        n.ghostLevel = (float) ghostLevelSlider.getSlider().getValue();
+        n.flamChance = (float) flamChanceSlider.getSlider().getValue();
+        n.flamMs = (float) flamGapSlider.getSlider().getValue();
+        n.pitchDrift = (float) pitchDriftSlider.getSlider().getValue();
+        n.velocityDrift = (float) velocityDriftSlider.getSlider().getValue();
+        n.chanceDrift = (float) chanceDriftSlider.getSlider().getValue();
+        n.driftRate = (float) driftRateSlider.getSlider().getValue();
+        ghostLevelSlider.setEnabled (n.ghostChance > 0.001f);
+        flamGapSlider.setEnabled (n.flamChance > 0.001f);
+
         if (kindChanged && ! n.useSample)
         {
             n.env = defaultEnvelopeFor (n.kind);
@@ -775,10 +1019,41 @@ void ChainReactionAudioProcessorEditor::applyWireFromUi()
         if (w.id != inspectWireId) continue;
         w.chance = (float) chanceSlider.getSlider().getValue();
         w.delay = (int) wireDelaySlider.getSlider().getValue();
+        w.locks = wireLockEditor.getLocks();
         proc.getEngine().updateWire (w);
         graph.repaint();
         break;
     }
+}
+
+void ChainReactionAudioProcessorEditor::applyStepLockFromUi()
+{
+    if (syncing || inspectNodeId.isEmpty()) return;
+    for (auto n : proc.getEngine().getNodes())
+    {
+        if (n.id != inspectNodeId) continue;
+        n.stepLocks[(size_t) lockStep] = stepLockEditor.getLocks();
+        proc.getEngine().updateNode (n);
+        refreshStepStrip (n);
+        graph.repaint();
+        break;
+    }
+}
+
+void ChainReactionAudioProcessorEditor::refreshStepStrip (const DrumNode& n)
+{
+    std::array<bool, lockSteps> locked {};
+    int count = 0;
+    for (int i = 0; i < lockSteps; ++i)
+    {
+        locked[(size_t) i] = n.stepLocks[(size_t) i].any();
+        count += locked[(size_t) i] ? 1 : 0;
+    }
+    stepStrip.setState (lockStep, locked);
+    const int beat = lockStep / 4 + 1, sixteenth = lockStep % 4 + 1;
+    stepLockHint.setText ("Step " + juce::String (lockStep + 1) + " (beat " + juce::String (beat) + "."
+                              + juce::String (sixteenth) + ui (") · ") + juce::String (count) + " of 16 locked",
+                          juce::dontSendNotification);
 }
 
 void ChainReactionAudioProcessorEditor::loadSampleIntoSelected()
@@ -866,11 +1141,20 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
     const std::vector<juce::Component*> fx { &filterTypeCombo, &cutoffSlider, &resonanceSlider, &driveSlider,
                                              &crushSlider, &panSlider, &delaySendSlider, &reverbSendSlider };
 
+    const std::vector<juce::Component*> feel { &ghostChanceSlider, &ghostLevelSlider, &flamChanceSlider, &flamGapSlider,
+                                               &pitchDriftSlider, &velocityDriftSlider, &chanceDriftSlider,
+                                               &driftRateSlider, &feelHint };
+    const std::vector<juce::Component*> locks { &stepStrip, &stepLockHint, &stepLockEditor, &clearStepLockButton,
+                                                &clearAllStepLocksButton };
+
     for (auto* c : sound)    c->setVisible (node && tab == 0);
     for (auto* c : envelope) c->setVisible (node && tab == 1);
     for (auto* c : fx)       c->setVisible (node && tab == 2);
-    chanceSlider.setVisible (wire);
-    wireDelaySlider.setVisible (wire);
+    for (auto* c : feel)     c->setVisible (node && tab == 3);
+    for (auto* c : locks)    c->setVisible (node && tab == 4);
+    for (auto* c : std::initializer_list<juce::Component*> { &chanceSlider, &wireDelaySlider, &wireLockHint,
+                                                             &wireLockEditor, &clearWireLocksButton })
+        c->setVisible (wire);
     deleteButton.setEnabled (node || wire);
     repaint (inspectorBounds());
 }
@@ -924,7 +1208,7 @@ void ChainReactionAudioProcessorEditor::paint (juce::Graphics& g)
     }
 
     auto bottom = bottomBounds().reduced (16, 12);
-    const int machineW = juce::roundToInt (bottom.getWidth() * 0.36f);
+    const int machineW = juce::roundToInt (bottom.getWidth() * 0.42f);
     g.setColour (juce::Colour (stroke));
     g.drawVerticalLine (bottom.getX() + machineW + 8, (float) bottom.getY(), (float) bottom.getBottom());
 
@@ -934,10 +1218,11 @@ void ChainReactionAudioProcessorEditor::paint (juce::Graphics& g)
         g.setColour (juce::Colour (textMuted));
         g.setFont (juce::FontOptions (12.0f));
         g.drawFittedText ("Click a module to shape its sound, envelope and effects.\n\n"
-                          "Click a connection to set how often it fires.\n\n"
+                          "Feel adds ghost notes, flams and slow drift. Locks give single steps their own sends, filter, pitch or decay.\n\n"
+                          "Click a connection to set how often it fires, and lock values for hits that travel through it.\n\n"
                           "Shift-drag between modules to connect them.\n\n"
                           "Drop an audio file on empty canvas to create a Sample module.",
-                          tips.removeFromTop (180), juce::Justification::topLeft, 12);
+                          tips.removeFromTop (300), juce::Justification::topLeft, 20);
     }
 
     g.setColour (juce::Colour (accentCool));
@@ -972,7 +1257,13 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
 
     if (inspectWireId.isNotEmpty())
     {
-        layoutRows (r, { { &chanceSlider, nullptr }, { &wireDelaySlider, nullptr } }, rowH);
+        layoutRows (r, { { &chanceSlider, &wireDelaySlider } }, rowH);
+        r.removeFromTop (8);
+        wireLockHint.setBounds (r.removeFromTop (18));
+        r.removeFromTop (4);
+        wireLockEditor.setBounds (r.removeFromTop (LockEditor::rowHeight * LockEditor::numRows));
+        r.removeFromTop (8);
+        clearWireLocksButton.setBounds (r.removeFromTop (26).removeFromLeft (150));
         return;
     }
     if (inspectNodeId.isEmpty())
@@ -1002,9 +1293,28 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
             }
             break;
         case 2:
-        default:
             layoutRows (r, { { &filterTypeCombo, &cutoffSlider }, { &resonanceSlider, &driveSlider },
                              { &crushSlider, &panSlider }, { &delaySendSlider, &reverbSendSlider } }, rowH);
+            break;
+        case 3:
+            layoutRows (r, { { &ghostChanceSlider, &ghostLevelSlider }, { &flamChanceSlider, &flamGapSlider },
+                             { &pitchDriftSlider, &velocityDriftSlider }, { &chanceDriftSlider, &driftRateSlider } }, rowH);
+            r.removeFromTop (6);
+            feelHint.setBounds (r.removeFromTop (64));
+            break;
+        case 4:
+        default:
+            stepStrip.setBounds (r.removeFromTop (30));
+            r.removeFromTop (8);
+            stepLockHint.setBounds (r.removeFromTop (18));
+            r.removeFromTop (6);
+            stepLockEditor.setBounds (r.removeFromTop (LockEditor::rowHeight * LockEditor::numRows));
+            r.removeFromTop (8);
+            {
+                auto buttons = r.removeFromTop (26);
+                clearStepLockButton.setBounds (buttons.removeFromLeft (buttons.getWidth() / 2).withTrimmedRight (6));
+                clearAllStepLocksButton.setBounds (buttons.withTrimmedLeft (6));
+            }
             break;
     }
 }
@@ -1031,15 +1341,15 @@ void ChainReactionAudioProcessorEditor::resized()
 
     // bottom: machine (left) + tabbed global FX (right)
     auto bottom = bottomBounds().reduced (16, 12);
-    const int machineW = juce::roundToInt (bottom.getWidth() * 0.36f);
+    const int machineW = juce::roundToInt (bottom.getWidth() * 0.42f);
     auto machine = bottom.removeFromLeft (machineW);
     bottom.removeFromLeft (24);
 
     sectionMachine.setBounds (machine.removeFromTop (24));
     machine.removeFromTop (8);
     {
-        const int w = machine.getWidth() / 3;
-        for (auto* s : { &bpmSlider, &chaosSlider, &swingSlider })
+        const int w = machine.getWidth() / 4;
+        for (auto* s : std::initializer_list<juce::Component*> { &bpmSlider, &chaosSlider, &swingSlider, &swingGridCombo })
             s->setBounds (machine.removeFromLeft (w).withTrimmedRight (10).withHeight (rowH));
     }
 

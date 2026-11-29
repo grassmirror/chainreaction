@@ -19,12 +19,17 @@ This is an original implementation of that *chain-reaction* idea — not a binar
 - Per-module **envelope**: Attack, Hold, Decay, Sustain, Gate, Release, Curve, plus a pitch envelope — with a live preview
 - Per-module **FX**: filter (LP / HP / BP, cutoff, resonance), drive, bitcrush, pan, delay send, reverb send
 - **Global FX**: tempo-synced ping-pong delay, reverb, master LP/HP filter sweep, drive, glue compressor, output level, safety limiter
+- **Sub** (deep sine with a pitch drop and click) and **Ghost Snare** (soft, brushy) modules
+- **Feel** per module: ghost-note chance and level, flam chance and gap, and slow **drift** of pitch, velocity and outgoing connection odds
+- **Parameter locks**: give any of the 16 steps of a module its own delay send, reverb send, cutoff, pitch, decay or level; lock the same values on a connection so every hit that travels through it is treated differently (an orange `L` marks locked modules and connections)
+- **Swing** from 50 % (straight) to 75 %, on 16ths or 8ths; the tempo never drifts
+- UI set in [JetBrains Mono](https://www.jetbrains.com/lp/mono/) (embedded; SIL OFL in `Resources/Fonts/OFL.txt`)
 - Drum timbre: Tone / Snap / Color
 - Randomize pattern (wire odds, delays, light tone/envelope variation)
 - Save / load user presets (`.crpatch`) plus factory presets
 - Seed pulses so the chain keeps running
 - Per-box roll / burst / stutter / speed-up / slow-down chance
-- Chaos, damage (saturation), swing
+- Chaos, damage (saturation)
 - Occasional dropouts, tape stops, reverb throws, half-time
 - Pattern lock (captures a cycle and repeats it)
 - Host tempo sync + MIDI drum output (GM map, channel 10)
@@ -111,12 +116,18 @@ Run the Standalone binary and hit **PLAY**. Use the same patch graph and control
 | New Sample module | Drop a WAV/AIFF/FLAC/OGG on empty canvas, or **+ Add module → SAMPLE** then drop / **Load sample...** |
 | Sample on a drum | Drop an audio file onto an existing module |
 | Delete | Select box/wire → **Delete** or Backspace |
-| Inspect | Click a module: **Sound**, **Envelope** and **FX** tabs. Click a wire: connection % and delay |
+| Inspect | Click a module: **Sound**, **Env**, **FX**, **Feel** and **Locks** tabs. Click a wire: connection %, delay and its locks |
+| Lock a step | Module → **Locks**, click a step 1–16, tick the values to override (e.g. Delay send) |
+| Swing | **Swing** and **Swing on** (16ths / 8ths) in the Machine section |
 | Global FX | Bottom panel tabs: **Chaos FX**, **Delay**, **Reverb**, **Master** |
 | Randomize | **Randomize** reshuffles wire odds / delays / light tone |
 | Save / Load | **Save** / **Load** user presets (Documents/Chain Reaction) |
 | Factory presets | Dropdown in the header |
-| Lock pattern | **Lock** captures the evolving pattern and loops it |
+| Lock pattern | **Lock** captures the evolving pattern and loops it (ghosts, flams and connection locks included) |
+
+Module badges: **G** ghost notes, **F** flams, **~** drift, **L** step locks.
+
+**Slow-Mo Space** preset: slow-motion trap drums in a dub space. A sparse kick and sub, a late snare that sometimes flams, ghost snares, trap hats that roll now and then (with a delay throw locked on step 15), and a crushed knock. The SNARE → KNOCK connection locks big delay and reverb sends for a dub throw.
 
 **Seed**: set a module’s Seed every to `16` (every bar) so the chain restarts if it dies. Factory presets already seed the kick.
 
@@ -124,7 +135,7 @@ Run the Standalone binary and hit **PLAY**. Use the same patch graph and control
 
 ## Offline render test
 
-Renders every preset (plus a sample module with all FX engaged) and checks for silence, clipping and NaNs:
+Renders every preset (plus a sample module with all FX engaged) and checks for silence, clipping and NaNs. It also checks that swing keeps tempo and lands at 75/25, that ghost notes are softer, and that locks, ghosts and flams survive save/load:
 
 ```bash
 cmake -B build -DCHAIN_REACTION_TESTS=ON
