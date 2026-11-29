@@ -120,7 +120,7 @@ void PatchGraphComponent::paint (juce::Graphics& g)
 
     g.setColour (juce::Colour (0xff8a8678));
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("drag boxes  ·  shift-drag wire  ·  double-click add  ·  backspace delete",
+    g.drawText ("drag boxes | shift-drag wire | double-click add | backspace delete",
                 getLocalBounds().removeFromBottom (22).reduced (10, 0),
                 juce::Justification::centredLeft);
 }

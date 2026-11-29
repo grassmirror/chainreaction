@@ -326,8 +326,10 @@ void ChainReactionAudioProcessorEditor::paint (juce::Graphics& g)
 
     g.setColour (juce::Colour (0xff8a8678));
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("probabilistic chain drum machine  ·  VST3 / Standalone  ·  Ableton-ready",
-                getLocalBounds().removeFromTop (52).removeFromRight (420).reduced (12, 8),
+    g.setColour (juce::Colour (0xff5ec8ff));
+    g.setFont (juce::FontOptions (10.0f));
+    g.drawText ("VST3 / AU / Standalone",
+                getWidth() - 160, 8, 148, 16,
                 juce::Justification::centredRight);
 }
 
@@ -342,7 +344,7 @@ void ChainReactionAudioProcessorEditor::resized()
     addKindBox.setBounds (top.removeFromLeft (100).reduced (4, 4));
     deleteButton.setBounds (top.removeFromRight (90).reduced (4, 4));
 
-    auto bottom = r.removeFromBottom (150);
+    auto bottom = r.removeFromBottom (168);
     auto leftControls = bottom.removeFromLeft (bottom.getWidth() / 2).reduced (0, 4);
     auto rightInspect = bottom.reduced (8, 4);
 
