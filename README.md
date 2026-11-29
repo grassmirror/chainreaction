@@ -22,30 +22,35 @@ This is an original implementation of that *chain-reaction* idea — not a binar
 - Host tempo sync + MIDI drum output (GM map, channel 10)
 - Three factory presets (Breakcore / IDM / Half-Time)
 
-## Build on macOS (Ableton)
+## Build on macOS (Ableton) — same as Grass Lab
 
-Ableton Live on Mac needs a **native macOS** build. On Kirk’s Mac Studio (or any Mac with Xcode / CLT):
+Ableton Live on Mac needs a **native macOS** build on Kirk’s Mac Studio (next to Grass Lab at `~/Vibes/grass-lab`). Full copy-paste playbook: **[docs/MAC.md](docs/MAC.md)**.
 
 ```bash
-git clone --recurse-submodules https://origin.cursor.com/git/kirk-johnson/tmp-cf09ddda9be01248.git
-cd tmp-cf09ddda9be01248
+mkdir -p ~/Vibes && cd ~/Vibes
+git clone --recurse-submodules \
+  https://origin.cursor.com/git/kirk-johnson/tmp-cf09ddda9be01248.git \
+  chain-reaction
+cd ~/Vibes/chain-reaction
 ./scripts/build-macos.sh
 ```
 
-(`build-macos.sh` will fetch JUCE 8.0.6 for you if the submodule is missing.)
+Or the Grass Lab–style cmake targets:
 
-That single command:
+```bash
+git submodule update --init --recursive
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target ChainReaction_Standalone --parallel
+cmake --build build --target ChainReaction_VST3 --parallel
+```
 
-1. Fetches JUCE 8.0.6 if needed
-2. Builds a **universal** (`arm64` + `x86_64`) Release of VST3, AU, and Standalone
-3. Installs into:
-   - `~/Library/Audio/Plug-Ins/VST3/Chain Reaction.vst3`
-   - `~/Library/Audio/Plug-Ins/Components/Chain Reaction.component`
-   - `~/Applications/Chain Reaction.app`
+`build-macos.sh` fetches JUCE 8.0.6 if needed, builds universal VST3/AU/Standalone, and installs to:
 
-Requirements: **Xcode** or **Xcode Command Line Tools** (`xcode-select --install`), and **CMake** (`brew install cmake`).
+- `~/Library/Audio/Plug-Ins/VST3/Chain Reaction.vst3`
+- `~/Library/Audio/Plug-Ins/Components/Chain Reaction.component`
+- `~/Applications/Chain Reaction.app`
 
-Useful overrides:
+Requirements: **Xcode** or **CLT** (`xcode-select --install`), **CMake** (`brew install cmake`).
 
 ```bash
 ARCHS=arm64 ./scripts/build-macos.sh          # Apple Silicon only (faster)
@@ -54,10 +59,11 @@ SKIP_INSTALL=1 ./scripts/build-macos.sh       # build only
 
 ### Load in Ableton Live
 
-1. Quit Live if it is open, then reopen (or **Preferences → Plug-Ins → Rescan**)
-2. Browse **Instruments → Plug-Ins → Chain Reaction** (VST3) or **AU Instruments**
-3. Drop onto a **MIDI** track
-4. Press Live’s transport — the machine follows project tempo
+1. Quit Live if open, then reopen (or **Preferences → Plug-Ins → Rescan**)
+2. **Instruments → Plug-Ins → Chain Reaction** (VST3) or **AU Instruments**
+3. Drop onto a **MIDI** track; press transport — follows project tempo
+
+Cursor agents that should build on the Mac must run in a chat attached to the **Mac Studio My Machines worker** — a Linux cloud chat cannot drive that machine.
 
 ## Manual build (macOS / Windows / Linux)
 

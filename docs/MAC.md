@@ -1,0 +1,133 @@
+# Mac Studio — same workflow as Grass Lab
+
+Chain Reaction is a JUCE **VST3 + Standalone** (+ AU) plug-in, built the same way as [Grass Lab](https://origin.cursor.com/git/kirk-johnson/grass-lab) on **Kirk’s Mac Studio**. Ableton needs a **native macOS** binary — not a Linux cloud Standalone.
+
+Grass Lab lives at `~/Vibes/grass-lab`. Put this repo next to it.
+
+---
+
+## 1. Clone next to Grass Lab
+
+On the Mac Studio Terminal (or a Cursor chat already attached to that machine / My Machines worker):
+
+```bash
+mkdir -p ~/Vibes
+cd ~/Vibes
+
+# Prefer Cursor / Origin clone when you’re already on the Mac worker
+# (auth is already handled). Equivalent HTTPS:
+git clone --recurse-submodules \
+  https://origin.cursor.com/git/kirk-johnson/tmp-cf09ddda9be01248.git \
+  chain-reaction
+
+cd ~/Vibes/chain-reaction
+```
+
+If the clone already exists without JUCE:
+
+```bash
+git submodule update --init --recursive
+```
+
+Requirements (same as Grass Lab): **Xcode** or **CLT** (`xcode-select --install`), and **CMake** (`brew install cmake`).
+
+---
+
+## 2. Build — Grass Lab–style commands
+
+Grass Lab’s README uses:
+
+```bash
+git submodule update --init --recursive
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target GrassLab_Standalone --parallel
+cmake --build build --target GrassLab_VST3 --parallel
+```
+
+Chain Reaction mirrors that exactly (targets `ChainReaction_*`):
+
+```bash
+cd ~/Vibes/chain-reaction
+git submodule update --init --recursive
+cmake -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target ChainReaction_Standalone --parallel
+cmake --build build --target ChainReaction_VST3 --parallel
+# optional AU for Ableton AU Instruments:
+cmake --build build --target ChainReaction_AU --parallel
+```
+
+Artefacts land under:
+
+```
+build/ChainReaction_artefacts/Release/
+  Standalone/Chain Reaction.app
+  VST3/Chain Reaction.vst3
+  AU/Chain Reaction.component
+```
+
+### One-command shortcut (build + install)
+
+```bash
+./scripts/build-macos.sh
+```
+
+Same as the manual targets, then copies into the user Plug-Ins folders (Grass Lab’s README says “scan the built `.vst3` **or** copy into your VST3 folder” — this script does the copy):
+
+| What | Path |
+|------|------|
+| VST3 | `~/Library/Audio/Plug-Ins/VST3/Chain Reaction.vst3` |
+| AU | `~/Library/Audio/Plug-Ins/Components/Chain Reaction.component` |
+| Standalone | `~/Applications/Chain Reaction.app` |
+
+Faster Apple Silicon–only:
+
+```bash
+ARCHS=arm64 ./scripts/build-macos.sh
+```
+
+Build without installing:
+
+```bash
+SKIP_INSTALL=1 ./scripts/build-macos.sh
+```
+
+If you used the Grass Lab–style cmake targets and want a manual install (parity with “copy into your VST3 folder”):
+
+```bash
+mkdir -p ~/Library/Audio/Plug-Ins/VST3 ~/Library/Audio/Plug-Ins/Components ~/Applications
+cp -R "build/ChainReaction_artefacts/Release/VST3/Chain Reaction.vst3" \
+  ~/Library/Audio/Plug-Ins/VST3/
+cp -R "build/ChainReaction_artefacts/Release/AU/Chain Reaction.component" \
+  ~/Library/Audio/Plug-Ins/Components/ 2>/dev/null || true
+cp -R "build/ChainReaction_artefacts/Release/Standalone/Chain Reaction.app" \
+  ~/Applications/
+```
+
+---
+
+## 3. Ableton Live (same as Grass Lab)
+
+Grass Lab: *Scan the built `Grass Lab.vst3` (or copy into your VST3 folder), then load **Grass Lab** on a MIDI track.*
+
+Chain Reaction:
+
+1. Quit Live if it is open (or **Preferences → Plug-Ins → Rescan**)
+2. Find **Instruments → Plug-Ins → Chain Reaction** (VST3) or **AU Instruments → Chain Reaction**
+3. Drop onto a **MIDI** track
+4. Press Live’s transport — tempo follows the project
+
+Standalone smoke check (no Ableton): open `~/Applications/Chain Reaction.app` or the artefact under `build/ChainReaction_artefacts/Release/Standalone/`.
+
+---
+
+## 4. Cursor agents on the Mac (not this Linux cloud chat)
+
+Grass Lab builds work because the project is open on the **Mac Studio self-hosted worker** (`~/Vibes/grass-lab`, My Machines).
+
+This Linux cloud agent **cannot** place Tasks on that worker. To get agents building Chain Reaction the same way:
+
+1. On Kirk’s Mac Studio, open Cursor → **My Machines** → the grass-lab / Mac Studio worker
+2. Open or clone `~/Vibes/chain-reaction` in that chat
+3. Ask the agent to run `./scripts/build-macos.sh` (or the Grass Lab–style cmake targets above)
+
+Then Ableton on that same Mac sees the installed VST3 immediately after rescan.
