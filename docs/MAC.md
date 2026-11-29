@@ -124,26 +124,46 @@ SKIP_INSTALL=1 ./scripts/build-macos.sh
 
 ### If CMake says `cc is broken` / `tapi error: malformed file`
 
-That is an **Xcode / Command Line Tools SDK mismatch** (common with `MacOSX27.0.sdk`), not a Chain Reaction bug.
+This is **not** Chain Reaction vs Grass Lab source — it is the Mac toolchain.
 
-1. Prefer full **Xcode** from the App Store, open it once, then:
+Your log shows linking against:
+
+`/Library/Developer/CommandLineTools/SDKs/MacOSX27.0.sdk`
+
+That CLT SDK is incompatible with the shipped `ld` (`unknown architecture arm64e.x1`). Grass Lab almost certainly built when **full Xcode** was selected, or before this SDK landed.
+
+Check:
 
 ```bash
-sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
-sudo xcodebuild -license accept
-rm -rf ~/Vibes/chain-reaction/build
-cd ~/Vibes/chain-reaction && git pull && ./scripts/build-macos.sh
+xcode-select -p
+xcrun --show-sdk-path
+ls /Applications/Xcode.app 2>/dev/null
 ```
 
-2. Or reinstall CLT, then rebuild:
+**Fix A (recommended — same as a normal Ableton plugin build):**
+
+```bash
+# Install Xcode from the App Store if missing, open it once, then:
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept
+xcrun --show-sdk-path   # should be under Xcode.app, not CommandLineTools
+
+cd ~/Vibes/chain-reaction
+git pull
+rm -rf build
+./scripts/build-macos.sh
+```
+
+**Fix B — reinstall Command Line Tools:**
 
 ```bash
 sudo rm -rf /Library/Developer/CommandLineTools
 xcode-select --install
-# after the installer finishes:
-rm -rf ~/Vibes/chain-reaction/build
-cd ~/Vibes/chain-reaction && ./scripts/build-macos.sh
+# after installer finishes:
+cd ~/Vibes/chain-reaction && rm -rf build && ./scripts/build-macos.sh
 ```
+
+Until `xcrun --show-sdk-path` no longer points at a broken `MacOSX27.0.sdk` under CommandLineTools, **no** JUCE project (including a fresh Grass Lab rebuild) will configure cleanly.
 
 If you used the Grass Lab–style cmake targets and want a manual install (parity with “copy into your VST3 folder”):
 

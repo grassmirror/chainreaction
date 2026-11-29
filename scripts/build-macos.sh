@@ -37,6 +37,34 @@ if ! command -v cmake >/dev/null 2>&1; then
   exit 1
 fi
 
+# Prefer full Xcode over Command Line Tools. CLT's MacOSX27.0.sdk currently
+# breaks linking with: tapi error / unknown architecture arm64e.x1
+# (Grass Lab builds that used Xcode.app never hit this.)
+if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
+  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+  bold "Using full Xcode: $DEVELOPER_DIR"
+elif [[ "$(xcode-select -p 2>/dev/null)" == *CommandLineTools* ]]; then
+  red "Active toolchain is Command Line Tools only:"
+  echo "  $(xcode-select -p)"
+  echo "  SDK: $(xcrun --show-sdk-path 2>/dev/null || echo unknown)"
+  echo
+  echo "MacOSX27 CLT SDKs often fail JUCE/CMake with a tapi/linker error."
+  echo "Fix (pick one), then re-run this script:"
+  echo
+  echo "  A) Install Xcode from the App Store, open it once, then:"
+  echo "       sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"
+  echo "       sudo xcodebuild -license accept"
+  echo
+  echo "  B) Reinstall CLT:"
+  echo "       sudo rm -rf /Library/Developer/CommandLineTools"
+  echo "       xcode-select --install"
+  echo
+  if [[ ! -d /Applications/Xcode.app/Contents/Developer ]]; then
+    red "Xcode.app not found — install it before building (same as a normal Ableton plugin toolchain)."
+    exit 1
+  fi
+fi
+
 # Default to the machine's native arch (arm64 on Mac Studio) — Grass Lab style.
 if [[ -z "${ARCHS:-}" ]]; then
   ARCHS="$(uname -m)"
@@ -50,6 +78,7 @@ echo "  archs:  $ARCHS"
 echo "  jobs:   $JOBS"
 echo "  root:   $ROOT"
 echo "  xcode:  $(xcode-select -p 2>/dev/null || echo missing)"
+echo "  sdk:    $(xcrun --show-sdk-path 2>/dev/null || echo unknown)"
 echo
 
 if [[ ! -f libs/JUCE/CMakeLists.txt ]]; then
