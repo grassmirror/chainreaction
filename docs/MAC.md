@@ -110,16 +110,39 @@ Same as the manual targets, then copies into the user Plug-Ins folders (Grass La
 | AU | `~/Library/Audio/Plug-Ins/Components/Chain Reaction.component` |
 | Standalone | `~/Applications/Chain Reaction.app` |
 
-Faster Apple Silicon–only:
+Default is **native arm64 only** (same spirit as Grass Lab). Universal is optional:
 
 ```bash
-ARCHS=arm64 ./scripts/build-macos.sh
+ARCHS="arm64;x86_64" ./scripts/build-macos.sh
 ```
 
 Build without installing:
 
 ```bash
 SKIP_INSTALL=1 ./scripts/build-macos.sh
+```
+
+### If CMake says `cc is broken` / `tapi error: malformed file`
+
+That is an **Xcode / Command Line Tools SDK mismatch** (common with `MacOSX27.0.sdk`), not a Chain Reaction bug.
+
+1. Prefer full **Xcode** from the App Store, open it once, then:
+
+```bash
+sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+sudo xcodebuild -license accept
+rm -rf ~/Vibes/chain-reaction/build
+cd ~/Vibes/chain-reaction && git pull && ./scripts/build-macos.sh
+```
+
+2. Or reinstall CLT, then rebuild:
+
+```bash
+sudo rm -rf /Library/Developer/CommandLineTools
+xcode-select --install
+# after the installer finishes:
+rm -rf ~/Vibes/chain-reaction/build
+cd ~/Vibes/chain-reaction && ./scripts/build-macos.sh
 ```
 
 If you used the Grass Lab–style cmake targets and want a manual install (parity with “copy into your VST3 folder”):

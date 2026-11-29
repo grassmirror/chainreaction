@@ -5,7 +5,8 @@
 #   ./scripts/build-macos.sh
 #
 # Optional env:
-#   ARCHS="arm64"              # native-only (faster); default is universal arm64;x86_64
+#   ARCHS="arm64"              # default: host arch only (same as Grass Lab)
+#   ARCHS="arm64;x86_64"       # universal (needs a healthy Xcode/SDK pair)
 #   SKIP_INSTALL=1             # build only, do not copy into ~/Library/...
 #   JOBS=8                     # parallel build jobs (default: ncpu)
 
@@ -36,7 +37,11 @@ if ! command -v cmake >/dev/null 2>&1; then
   exit 1
 fi
 
-ARCHS="${ARCHS:-arm64;x86_64}"
+# Default to the machine's native arch (arm64 on Mac Studio) — Grass Lab style.
+if [[ -z "${ARCHS:-}" ]]; then
+  ARCHS="$(uname -m)"
+  [[ "$ARCHS" == "x86_64" ]] || ARCHS="arm64"
+fi
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 SKIP_INSTALL="${SKIP_INSTALL:-0}"
 
@@ -44,6 +49,7 @@ bold "=== Chain Reaction - macOS build ==="
 echo "  archs:  $ARCHS"
 echo "  jobs:   $JOBS"
 echo "  root:   $ROOT"
+echo "  xcode:  $(xcode-select -p 2>/dev/null || echo missing)"
 echo
 
 if [[ ! -f libs/JUCE/CMakeLists.txt ]]; then
@@ -58,10 +64,12 @@ if [[ ! -f libs/JUCE/CMakeLists.txt ]]; then
 fi
 
 bold "Configuring..."
+# Wipe a half-broken build tree from a previous failed configure.
+rm -rf build
 cmake -S . -B build \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_OSX_ARCHITECTURES="$ARCHS" \
-  -DCMAKE_OSX_DEPLOYMENT_TARGET="${CMAKE_OSX_DEPLOYMENT_TARGET:-10.15}"
+  -DCMAKE_OSX_DEPLOYMENT_TARGET="${CMAKE_OSX_DEPLOYMENT_TARGET:-11.0}"
 
 bold "Building..."
 cmake --build build --config Release -j"$JOBS"

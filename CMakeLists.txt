@@ -1,13 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 
-# macOS: universal binary (Apple Silicon + Intel) unless the caller overrides.
-# Must be set before project() so the toolchain picks it up.
-if(APPLE AND NOT DEFINED CMAKE_OSX_ARCHITECTURES)
-    set(CMAKE_OSX_ARCHITECTURES "arm64;x86_64" CACHE STRING "macOS architectures")
-endif()
+# Match Grass Lab: do not force a universal binary by default.
+# Native arch (arm64 on Mac Studio) avoids CLT linker/SDK mismatches that
+# show up as "tapi error: malformed file" / "unknown architecture arm64e.x1"
+# when building arm64;x86_64 against a newer MacOSX SDK.
+# Override with: cmake -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" ...
 if(APPLE AND NOT DEFINED CMAKE_OSX_DEPLOYMENT_TARGET)
-    # Ableton Live 11+ needs a reasonably modern macOS; 10.15 is a safe floor.
-    set(CMAKE_OSX_DEPLOYMENT_TARGET "10.15" CACHE STRING "Minimum macOS version")
+    set(CMAKE_OSX_DEPLOYMENT_TARGET "11.0" CACHE STRING "Minimum macOS version")
 endif()
 
 project(ChainReaction VERSION 0.1.0)
