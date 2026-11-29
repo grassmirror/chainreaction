@@ -1,11 +1,12 @@
 # Chain Reaction
 
-A **VST3 + Standalone** probabilistic drum machine inspired by the public description of [CRD Machine](https://kentaosborn.gumroad.com/l/crd-machine): boxes are drums, wires carry pulses with odds, and the groove rebuilds itself without falling apart.
+A **VST3 + AU + Standalone** probabilistic drum machine inspired by the public description of [CRD Machine](https://kentaosborn.gumroad.com/l/crd-machine): boxes are drums, wires carry pulses with odds, and the groove rebuilds itself without falling apart.
 
 Built with [JUCE 8](https://juce.com) so it runs as:
 
 - **Standalone** app (no DAW required)
 - **VST3** instrument inside Ableton Live (and other VST3 hosts)
+- **AU** (`.component`) on macOS — also loadable in Ableton
 
 This is an original implementation of that *chain-reaction* idea — not a binary reverse-engineer of the commercial plug-in.
 
@@ -21,19 +22,50 @@ This is an original implementation of that *chain-reaction* idea — not a binar
 - Host tempo sync + MIDI drum output (GM map, channel 10)
 - Three factory presets (Breakcore / IDM / Half-Time)
 
-## Build (macOS / Windows / Linux)
+## Build on macOS (Ableton)
 
-Ableton runs on **macOS or Windows**. Build the plug-in on the same OS you use for Live.
+Ableton Live on Mac needs a **native macOS** build. On Kirk’s Mac Studio (or any Mac with Xcode / CLT):
 
-### Requirements
+```bash
+git clone --recurse-submodules https://origin.cursor.com/git/kirk-johnson/tmp-cf09ddda9be01248.git
+cd tmp-cf09ddda9be01248
+./scripts/build-macos.sh
+```
 
-- CMake 3.22+
-- C++17 compiler (Xcode on Mac, MSVC on Windows, GCC/Clang on Linux)
-- JUCE 8.0.6 (cloned into `libs/JUCE`, or auto-fetched by CMake)
+(`build-macos.sh` will fetch JUCE 8.0.6 for you if the submodule is missing.)
+
+That single command:
+
+1. Fetches JUCE 8.0.6 if needed
+2. Builds a **universal** (`arm64` + `x86_64`) Release of VST3, AU, and Standalone
+3. Installs into:
+   - `~/Library/Audio/Plug-Ins/VST3/Chain Reaction.vst3`
+   - `~/Library/Audio/Plug-Ins/Components/Chain Reaction.component`
+   - `~/Applications/Chain Reaction.app`
+
+Requirements: **Xcode** or **Xcode Command Line Tools** (`xcode-select --install`), and **CMake** (`brew install cmake`).
+
+Useful overrides:
+
+```bash
+ARCHS=arm64 ./scripts/build-macos.sh          # Apple Silicon only (faster)
+SKIP_INSTALL=1 ./scripts/build-macos.sh       # build only
+```
+
+### Load in Ableton Live
+
+1. Quit Live if it is open, then reopen (or **Preferences → Plug-Ins → Rescan**)
+2. Browse **Instruments → Plug-Ins → Chain Reaction** (VST3) or **AU Instruments**
+3. Drop onto a **MIDI** track
+4. Press Live’s transport — the machine follows project tempo
+
+## Manual build (macOS / Windows / Linux)
 
 ```bash
 git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git libs/JUCE
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+# macOS universal (optional if using CMakeLists defaults on Apple):
+# cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64"
 cmake --build build --config Release -j
 ```
 
@@ -46,22 +78,9 @@ build/ChainReaction_artefacts/Release/
   AU/Chain Reaction.component          # macOS only
 ```
 
-## Install in Ableton Live
+### Windows install
 
-### macOS
-
-1. Copy `Chain Reaction.vst3` into:
-   - `~/Library/Audio/Plug-Ins/VST3/`  
-     or `/Library/Audio/Plug-Ins/VST3/`
-2. Restart Live (or **Preferences → Plug-Ins → Rescan**)
-3. Find **Chain Reaction** under Instruments / Plug-Ins
-4. Drop it on a MIDI track
-5. Press Live’s transport — the machine follows project tempo
-
-### Windows
-
-1. Copy the `.vst3` folder into:
-   - `C:\Program Files\Common Files\VST3\`
+1. Copy the `.vst3` folder into `C:\Program Files\Common Files\VST3\`
 2. Rescan plug-ins in Ableton
 3. Load on a MIDI track as an instrument
 
@@ -85,4 +104,4 @@ Run the Standalone binary and hit **PLAY**. Use the same patch graph and control
 
 ## Note on platforms
 
-This repo is developed and verified on Linux in CI/cloud. Ableton itself runs on macOS/Windows — build the VST3 on the machine where you run Live (or cross-compile with the appropriate toolchain). Same source builds Standalone + VST3 on all three desktop platforms via JUCE.
+Linux builds (VST3 + Standalone) are verified in cloud/CI. Ableton itself runs on **macOS or Windows** — use `./scripts/build-macos.sh` on the Mac where you run Live. Same source builds Standalone + VST3 (+ AU on Apple) via JUCE.

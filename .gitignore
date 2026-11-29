@@ -1,30 +1,25 @@
-# Build
-build/
-cmake-build-*/
-out/
+# JUCE (clone or submodule — do not commit the tree)
+/libs/JUCE/
+
+# Compiled binaries / IDE
+/build/
+/build-*/
+/cmake-build-*/
+/out/
+/.vs/
+/.idea/
+/*.user
 *.o
 *.a
 *.so
 *.dylib
-*.dll
 *.exe
-
-# JUCE (fetched locally / by CMake)
-libs/JUCE/
-JUCE/
-
-# IDE
-.idea/
-.vscode/
-*.xcworkspace
-*.xcodeproj
-DerivedData/
 .DS_Store
 
-# Plugin artefacts copied beside the binary
+# Plugin artefacts copied locally
+*.vst3/
 *_artefacts/
 
-# OS / misc
-*.user
-*.log
-node_modules/
+# Editor / OS
+*.swp
+*~
