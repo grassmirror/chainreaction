@@ -13,14 +13,17 @@ This is an original implementation of that *chain-reaction* idea — not a binar
 ## Features
 
 - Node graph: drag drum boxes, Shift-drag to wire them
-- Weighted wire probability + delay (in 16th notes)
+- Weighted wire probability + delay (in 16th notes) — edit **Connection %** in the inspector
+- Drag-and-drop WAV/AIFF/FLAC/OGG samples onto modules
+- Drum tone fine-tune: Decay / Tone / Snap / Color (works with synth and samples)
+- Randomize pattern (wire odds, delays, light tone variation)
+- Save / load user presets (`.crpatch`) plus factory presets
 - Seed pulses so the chain keeps running
 - Per-box roll / burst / stutter / speed-up / slow-down chance
 - Chaos, damage (saturation), swing
 - Occasional dropouts, tape stops, reverb throws, half-time
 - Pattern lock (captures a cycle and repeats it)
 - Host tempo sync + MIDI drum output (GM map, channel 10)
-- Three factory presets (Breakcore / IDM / Half-Time)
 
 ## Build on macOS (Ableton) — same as Grass Lab
 
@@ -100,13 +103,18 @@ Run the Standalone binary and hit **PLAY**. Use the same patch graph and control
 |--------|-----|
 | Move a drum | Drag the box |
 | Connect drums | Shift-drag from one box to another |
-| Add a drum | Double-click the canvas, or pick a kind from **+ ADD** |
-| Delete | Select box/wire → **DELETE** or Backspace |
-| Inspect | Click a box or wire — edit roll, seed, chance, delay, etc. |
-| Presets | Dropdown in the header |
-| Lock pattern | **LOCK** captures the evolving pattern and loops it |
+| Add a drum | Double-click the canvas, or pick a kind from **+ Add module** |
+| Drop a sample | Drag a WAV/AIFF/FLAC/OGG file onto a module |
+| Delete | Select box/wire → **Delete** or Backspace |
+| Inspect | Click a module or wire — tune sound, roll, seed, or connection % |
+| Randomize | **Randomize** reshuffles wire odds / delays / light tone |
+| Save / Load | **Save** / **Load** user presets (Documents/Chain Reaction) |
+| Factory presets | Dropdown in the header |
+| Lock pattern | **Lock** captures the evolving pattern and loops it |
 
-**Seed**: set a box’s Seed to `16` (every bar) so the chain restarts if it dies. Factory presets already seed the kick.
+**Seed**: set a module’s Seed every to `16` (every bar) so the chain restarts if it dies. Factory presets already seed the kick.
+
+**Connection %**: click a wire (or the % chip on it), then drag **Connection %** in the inspector.
 
 ## Note on platforms
 

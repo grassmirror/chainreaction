@@ -1,7 +1,6 @@
 #pragma once
 
 #include <JuceHeader.h>
-#include <array>
 #include <vector>
 
 enum class DrumKind
@@ -33,14 +32,14 @@ inline const char* drumKindName (DrumKind k)
     switch (k)
     {
         case DrumKind::kick:    return "KICK";
-        case DrumKind::snare:   return "SNAR";
-        case DrumKind::hat:     return "HH";
-        case DrumKind::openhat: return "OH";
+        case DrumKind::snare:   return "SNARE";
+        case DrumKind::hat:     return "HAT";
+        case DrumKind::openhat: return "OPEN";
         case DrumKind::clap:    return "CLAP";
         case DrumKind::tom:     return "TOM";
         case DrumKind::rim:     return "RIM";
         case DrumKind::perc:    return "PERC";
-        case DrumKind::crash:   return "CRSH";
+        case DrumKind::crash:   return "CRASH";
         default:                return "?";
     }
 }
@@ -49,15 +48,24 @@ inline const char* rollModeName (RollMode m)
 {
     switch (m)
     {
-        case RollMode::none:     return "OFF";
-        case RollMode::roll:     return "ROLL";
-        case RollMode::burst:    return "BRST";
-        case RollMode::stutter:  return "STUT";
-        case RollMode::speedup:  return "FAST";
-        case RollMode::slowdown: return "SLOW";
+        case RollMode::none:     return "Off";
+        case RollMode::roll:     return "Roll";
+        case RollMode::burst:    return "Burst";
+        case RollMode::stutter:  return "Stutter";
+        case RollMode::speedup:  return "Speed up";
+        case RollMode::slowdown: return "Slow down";
         default:                 return "?";
     }
 }
+
+/** Per-hit synth shaping (also used when a sample is loaded). */
+struct DrumTone
+{
+    float decay = 0.5f;   // 0 short .. 1 long
+    float tone = 0.5f;    // pitch body / filter
+    float snap = 0.45f;   // transient / noise amount
+    float color = 0.5f;   // brightness / character
+};
 
 struct DrumNode
 {
@@ -66,11 +74,15 @@ struct DrumNode
     DrumKind kind = DrumKind::kick;
     float x = 0.0f;
     float y = 0.0f;
-    float rollChance = 0.15f;   // 0..1
+    float rollChance = 0.15f;
     RollMode rollMode = RollMode::roll;
     float gain = 0.9f;
-    float pitch = 0.0f;         // semitones
-    int seedEvery = 0;          // 16ths; 0 = never
+    float pitch = 0.0f;
+    int seedEvery = 0;
+    DrumTone tone;
+    juce::String samplePath;
+    juce::String sampleName;
+    bool useSample = false;
     bool flashing = false;
 };
 
@@ -79,8 +91,8 @@ struct Wire
     juce::String id;
     juce::String from;
     juce::String to;
-    float chance = 0.7f;        // relative weight 0..1
-    int delay = 1;              // 16ths
+    float chance = 0.7f; // 0..1 path weight / probability
+    int delay = 1;       // 16ths
 };
 
 struct FxRates

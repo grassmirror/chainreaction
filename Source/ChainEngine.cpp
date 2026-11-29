@@ -1,4 +1,5 @@
 #include "ChainEngine.h"
+#include "PatchIO.h"
 #include <algorithm>
 #include <cmath>
 
@@ -17,10 +18,10 @@ void ChainEngine::setPatch (const Patch& p)
     settings = p.settings;
     pending.clear();
     lockedPattern.clear();
-    lockWriteStep = 0;
     recordingLock = settings.locked;
     globalStep = 0;
     sampleCounter = 0.0;
+    reloadSamplesForPatch();
 }
 
 Patch ChainEngine::getPatch() const
@@ -40,7 +41,6 @@ void ChainEngine::setSettings (const MachineSettings& s)
     {
         lockedPattern.clear();
         recordingLock = true;
-        lockWriteStep = 0;
     }
     if (! settings.locked)
     {
@@ -53,6 +53,7 @@ void ChainEngine::setSettings (const MachineSettings& s)
 void ChainEngine::prepare (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
+    formatManager.registerBasicFormats();
     synth.prepare (sampleRate, samplesPerBlock);
     samplesPerSixteenth = (sr * 60.0) / (settings.bpm * 4.0);
 }
@@ -77,7 +78,6 @@ void ChainEngine::setPlaying (bool shouldPlay)
     if (shouldPlay)
     {
         sampleCounter = 0.0;
-        // Seed any auto-seed nodes immediately on start
         for (auto& n : patch.nodes)
             if (n.seedEvery > 0)
                 pending.push_back ({ n.id, globalStep, 1.0f });
@@ -88,25 +88,11 @@ void ChainEngine::setPlaying (bool shouldPlay)
     }
 }
 
-void ChainEngine::setHostTempo (double bpm)
-{
-    hostBpm = bpm;
-}
-
-void ChainEngine::setHostPlaying (bool hostIsPlaying)
-{
-    followHostTransport = hostIsPlaying;
-}
-
-float ChainEngine::sixteenthSec() const
-{
-    const double bpm = hostBpm > 0.0 ? hostBpm : (double) settings.bpm;
-    return (float) (60.0 / (bpm * 4.0));
-}
+void ChainEngine::setHostTempo (double bpm) { hostBpm = bpm; }
+void ChainEngine::setHostPlaying (bool hostIsPlaying) { followHostTransport = hostIsPlaying; }
 
 int ChainEngine::midiNoteFor (DrumKind k) const
 {
-    // General MIDI drum map
     switch (k)
     {
         case DrumKind::kick:    return 36;
@@ -125,35 +111,60 @@ int ChainEngine::midiNoteFor (DrumKind k) const
 DrumNode* ChainEngine::findNode (const juce::String& id)
 {
     for (auto& n : patch.nodes)
-        if (n.id == id)
-            return &n;
+        if (n.id == id) return &n;
     return nullptr;
 }
 
 const DrumNode* ChainEngine::findNode (const juce::String& id) const
 {
     for (auto& n : patch.nodes)
-        if (n.id == id)
-            return &n;
+        if (n.id == id) return &n;
     return nullptr;
+}
+
+void ChainEngine::reloadSamplesForPatch()
+{
+    // Caller must hold lock (setPatch does).
+    samples.clear();
+    for (auto& n : patch.nodes)
+    {
+        if (n.useSample && n.samplePath.isNotEmpty())
+        {
+            const juce::File f (n.samplePath);
+            if (f.existsAsFile())
+                loadSampleOntoNodeUnlocked (n.id, f);
+        }
+    }
+}
+
+void ChainEngine::triggerNodeSound (const DrumNode& node, float velocity, RollMode mode)
+{
+    VoiceTrigger trig;
+    trig.kind = node.kind;
+    trig.velocity = velocity;
+    trig.pitchSemis = node.pitch;
+    trig.gain = node.gain;
+    trig.roll = mode;
+    trig.tone = node.tone;
+    if (node.useSample)
+    {
+        auto it = samples.find (node.id.toStdString());
+        if (it != samples.end())
+            trig.sample = it->second.get();
+    }
+    synth.trigger (trig);
 }
 
 void ChainEngine::fireNode (const juce::String& nodeId, float velocity, int stepIndex,
                             juce::MidiBuffer& midiOut, int sampleOffset)
 {
     auto* node = findNode (nodeId);
-    if (node == nullptr)
-        return;
-
-    // Dropout
-    if (dropoutSamplesLeft > 0)
+    if (node == nullptr || dropoutSamplesLeft > 0)
         return;
 
     RollMode mode = RollMode::none;
     if (node->rollMode != RollMode::none && rng.nextFloat() < node->rollChance)
         mode = node->rollMode;
-
-    // Chaos can randomize roll mode
     if (settings.chaos > 0.4f && rng.nextFloat() < settings.chaos * 0.2f)
         mode = (RollMode) rng.nextInt ({ 1, 6 });
 
@@ -165,27 +176,25 @@ void ChainEngine::fireNode (const juce::String& nodeId, float velocity, int step
     if (settings.chaos > 0.5f && rng.nextFloat() < settings.chaos * 0.15f)
         pitch += rng.nextFloat() * 4.0f - 2.0f;
 
-    synth.trigger (node->kind, vel, pitch, node->gain, mode, 0.0);
+    DrumNode playNode = *node;
+    playNode.pitch = pitch;
+    triggerNodeSound (playNode, vel, mode);
 
-    midiOut.addEvent (juce::MidiMessage::noteOn (10, midiNoteFor (node->kind), (juce::uint8) juce::jlimit (1, 127, (int) (vel * 127))),
+    midiOut.addEvent (juce::MidiMessage::noteOn (10, midiNoteFor (node->kind),
+                                                 (juce::uint8) juce::jlimit (1, 127, (int) (vel * 127))),
                       sampleOffset);
-    midiOut.addEvent (juce::MidiMessage::noteOff (10, midiNoteFor (node->kind)),
-                      sampleOffset + 64);
+    midiOut.addEvent (juce::MidiMessage::noteOff (10, midiNoteFor (node->kind)), sampleOffset + 64);
 
     recentFires.add (nodeId);
     node->flashing = true;
 
-    if (settings.locked)
+    if (settings.locked && recordingLock)
     {
-        if (recordingLock)
-        {
-            lockedPattern.push_back ({ nodeId, stepIndex % 64, vel, mode });
-            if ((int) lockedPattern.size() > 128)
-                recordingLock = false; // captured enough
-        }
+        lockedPattern.push_back ({ nodeId, stepIndex % 64, vel, mode });
+        if ((int) lockedPattern.size() > 128)
+            recordingLock = false;
     }
 
-    // Propagate along one weighted outgoing wire
     std::vector<Wire*> outs;
     float total = 0.0f;
     for (auto& w : patch.wires)
@@ -196,40 +205,29 @@ void ChainEngine::fireNode (const juce::String& nodeId, float velocity, int step
             total += w.chance;
         }
     }
-
     if (outs.empty())
         return;
 
-    // Chaos: chance to pick a random wire ignoring weights
     Wire* chosen = nullptr;
     if (settings.chaos > 0.0f && rng.nextFloat() < settings.chaos * 0.45f)
-    {
         chosen = outs[(size_t) rng.nextInt ((int) outs.size())];
-    }
     else
     {
         float r = rng.nextFloat() * total;
         for (auto* w : outs)
         {
             r -= w->chance;
-            if (r <= 0.0f)
-            {
-                chosen = w;
-                break;
-            }
+            if (r <= 0.0f) { chosen = w; break; }
         }
-        if (chosen == nullptr)
-            chosen = outs.back();
+        if (chosen == nullptr) chosen = outs.back();
     }
 
-    // Wire chance can also act as absolute fire probability under chaos
-    float fireProb = juce::jlimit (0.05f, 1.0f, chosen->chance + (1.0f - chosen->chance) * settings.chaos * 0.3f);
+    const float fireProb = juce::jlimit (0.05f, 1.0f, chosen->chance + (1.0f - chosen->chance) * settings.chaos * 0.3f);
     if (rng.nextFloat() > fireProb)
         return;
 
     int delay = juce::jmax (1, chosen->delay);
-    if (halfTime)
-        delay *= 2;
+    if (halfTime) delay *= 2;
     if (settings.chaos > 0.6f && rng.nextFloat() < 0.2f)
         delay += rng.nextInt (3);
 
@@ -238,11 +236,9 @@ void ChainEngine::fireNode (const juce::String& nodeId, float velocity, int step
 
 void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset)
 {
-    // FX dice rolls at bar boundaries
     if (stepIndex % 16 == 0)
     {
-        if (rng.nextFloat() < settings.fx.halfTime)
-            halfTime = ! halfTime;
+        if (rng.nextFloat() < settings.fx.halfTime) halfTime = ! halfTime;
         if (rng.nextFloat() < settings.fx.dropout)
             dropoutSamplesLeft = (int) (sr * (0.1 + rng.nextFloat() * 0.35));
         if (rng.nextFloat() < settings.fx.tapeStop)
@@ -254,7 +250,6 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
             synth.throwReverb (0.45f + rng.nextFloat() * 0.4f);
     }
 
-    // Locked pattern replay
     if (settings.locked && ! recordingLock && ! lockedPattern.empty())
     {
         const int pos = stepIndex % 64;
@@ -264,7 +259,7 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
             {
                 if (auto* n = findNode (ev.nodeId))
                 {
-                    synth.trigger (n->kind, ev.velocity, n->pitch, n->gain, ev.rollMode, 0.0);
+                    triggerNodeSound (*n, ev.velocity, ev.rollMode);
                     recentFires.add (ev.nodeId);
                     midiOut.addEvent (juce::MidiMessage::noteOn (10, midiNoteFor (n->kind),
                                                                 (juce::uint8) juce::jlimit (1, 127, (int) (ev.velocity * 127))),
@@ -275,14 +270,10 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
         return;
     }
 
-    // Auto-seed nodes
     for (auto& n : patch.nodes)
-    {
         if (n.seedEvery > 0 && (stepIndex % n.seedEvery) == 0)
             pending.push_back ({ n.id, stepIndex, 1.0f });
-    }
 
-    // Deliver pulses due now
     std::deque<Pulse> keep;
     while (! pending.empty())
     {
@@ -295,7 +286,6 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
     }
     pending.swap (keep);
 
-    // If the chain died, gently reseed the first seed node
     if (pending.empty())
     {
         for (auto& n : patch.nodes)
@@ -312,12 +302,10 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
 void ChainEngine::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiOut)
 {
     const juce::ScopedLock sl (lock);
-
     const bool run = settings.running || followHostTransport;
     const double bpm = hostBpm > 0.0 ? hostBpm : (double) settings.bpm;
     samplesPerSixteenth = (sr * 60.0) / (bpm * 4.0);
 
-    // Swing stretches odd sixteenths
     const int numSamples = buffer.getNumSamples();
     buffer.clear();
     midiOut.clear();
@@ -364,26 +352,13 @@ void ChainEngine::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& m
     synth.process (buffer, 0, numSamples);
 }
 
-std::vector<DrumNode> ChainEngine::getNodes() const
-{
-    const juce::ScopedLock sl (lock);
-    return patch.nodes;
-}
-
-std::vector<Wire> ChainEngine::getWires() const
-{
-    const juce::ScopedLock sl (lock);
-    return patch.wires;
-}
+std::vector<DrumNode> ChainEngine::getNodes() const { const juce::ScopedLock sl (lock); return patch.nodes; }
+std::vector<Wire> ChainEngine::getWires() const { const juce::ScopedLock sl (lock); return patch.wires; }
 
 void ChainEngine::updateNodePosition (const juce::String& id, float x, float y)
 {
     const juce::ScopedLock sl (lock);
-    if (auto* n = findNode (id))
-    {
-        n->x = x;
-        n->y = y;
-    }
+    if (auto* n = findNode (id)) { n->x = x; n->y = y; }
 }
 
 void ChainEngine::updateNode (const DrumNode& node)
@@ -397,13 +372,7 @@ void ChainEngine::updateWire (const Wire& wire)
 {
     const juce::ScopedLock sl (lock);
     for (auto& w : patch.wires)
-    {
-        if (w.id == wire.id)
-        {
-            w = wire;
-            return;
-        }
-    }
+        if (w.id == wire.id) { w = wire; return; }
 }
 
 void ChainEngine::addNode (DrumKind kind, float x, float y)
@@ -424,6 +393,7 @@ void ChainEngine::addNode (DrumKind kind, float x, float y)
 void ChainEngine::removeNode (const juce::String& id)
 {
     const juce::ScopedLock sl (lock);
+    samples.erase (id.toStdString());
     patch.nodes.erase (std::remove_if (patch.nodes.begin(), patch.nodes.end(),
                                        [&] (const DrumNode& n) { return n.id == id; }),
                        patch.nodes.end());
@@ -435,12 +405,9 @@ void ChainEngine::removeNode (const juce::String& id)
 bool ChainEngine::addWire (const juce::String& from, const juce::String& to)
 {
     const juce::ScopedLock sl (lock);
-    if (from == to)
-        return false;
+    if (from == to) return false;
     for (const auto& w : patch.wires)
-        if (w.from == from && w.to == to)
-            return false;
-
+        if (w.from == from && w.to == to) return false;
     Wire w;
     w.id = makeId ("w");
     w.from = from;
@@ -464,7 +431,91 @@ juce::StringArray ChainEngine::consumeFlashes()
     const juce::ScopedLock sl (lock);
     juce::StringArray out = recentFires;
     recentFires.clear();
-    for (auto& n : patch.nodes)
-        n.flashing = false;
+    for (auto& n : patch.nodes) n.flashing = false;
     return out;
+}
+
+bool ChainEngine::loadSampleOntoNodeUnlocked (const juce::String& nodeId, const juce::File& file)
+{
+    if (! file.existsAsFile()) return false;
+    if (formatManager.getNumKnownFormats() == 0)
+        formatManager.registerBasicFormats();
+
+    std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
+    if (reader == nullptr) return false;
+
+    auto buffer = std::make_unique<juce::AudioBuffer<float>> ((int) reader->numChannels,
+                                                              (int) reader->lengthInSamples);
+    reader->read (buffer.get(), 0, (int) reader->lengthInSamples, 0, true, true);
+
+    auto* node = findNode (nodeId);
+    if (node == nullptr) return false;
+
+    samples[nodeId.toStdString()] = std::move (buffer);
+    node->samplePath = file.getFullPathName();
+    node->sampleName = file.getFileNameWithoutExtension();
+    node->useSample = true;
+    node->label = node->sampleName;
+    return true;
+}
+
+bool ChainEngine::loadSampleOntoNode (const juce::String& nodeId, const juce::File& file)
+{
+    const juce::ScopedLock sl (lock);
+    return loadSampleOntoNodeUnlocked (nodeId, file);
+}
+
+void ChainEngine::clearSampleOnNode (const juce::String& nodeId)
+{
+    const juce::ScopedLock sl (lock);
+    samples.erase (nodeId.toStdString());
+    if (auto* n = findNode (nodeId))
+    {
+        n->useSample = false;
+        n->samplePath = {};
+        n->sampleName = {};
+        n->label = drumKindName (n->kind);
+    }
+}
+
+void ChainEngine::randomizePattern()
+{
+    const juce::ScopedLock sl (lock);
+    for (auto& w : patch.wires)
+    {
+        w.chance = 0.2f + rng.nextFloat() * 0.75f;
+        w.delay = 1 + rng.nextInt (4);
+    }
+    for (auto& n : patch.nodes)
+    {
+        n.rollChance = rng.nextFloat() * 0.45f;
+        n.pitch = rng.nextFloat() * 6.0f - 3.0f;
+        n.tone.decay = 0.25f + rng.nextFloat() * 0.6f;
+        n.tone.tone = 0.25f + rng.nextFloat() * 0.6f;
+        n.tone.snap = 0.2f + rng.nextFloat() * 0.7f;
+        n.tone.color = 0.2f + rng.nextFloat() * 0.7f;
+        if (n.seedEvery > 0)
+            n.seedEvery = (rng.nextBool() ? 8 : 16);
+    }
+    settings.chaos = juce::jlimit (0.1f, 0.7f, settings.chaos + (rng.nextFloat() - 0.5f) * 0.25f);
+    lockedPattern.clear();
+    recordingLock = settings.locked;
+    pending.clear();
+}
+
+bool ChainEngine::savePatchToFile (const juce::File& file) const
+{
+    auto patchCopy = getPatch();
+    auto xml = PatchIO::toXml (patchCopy);
+    return xml->writeTo (file);
+}
+
+bool ChainEngine::loadPatchFromFile (const juce::File& file)
+{
+    auto xml = juce::XmlDocument::parse (file);
+    if (xml == nullptr) return false;
+    Patch p;
+    if (! PatchIO::fromXml (*xml, p)) return false;
+    setPatch (p);
+    return true;
 }

@@ -3,6 +3,7 @@
 #include "DrumSynth.h"
 #include "Types.h"
 #include <deque>
+#include <memory>
 #include <unordered_map>
 
 class ChainEngine
@@ -19,13 +20,11 @@ public:
     void setPlaying (bool shouldPlay);
     bool isPlaying() const { return settings.running; }
 
-    /** Host tempo in BPM when available; <=0 means use internal. */
     void setHostTempo (double bpm);
     void setHostPlaying (bool hostIsPlaying);
 
     void process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiOut);
 
-    /** UI helpers */
     std::vector<DrumNode> getNodes() const;
     std::vector<Wire> getWires() const;
     void updateNodePosition (const juce::String& id, float x, float y);
@@ -35,7 +34,19 @@ public:
     void removeNode (const juce::String& id);
     bool addWire (const juce::String& from, const juce::String& to);
     void removeWire (const juce::String& id);
-    juce::StringArray consumeFlashes(); // node ids that fired since last call
+    juce::StringArray consumeFlashes();
+
+    bool loadSampleOntoNode (const juce::String& nodeId, const juce::File& file);
+    void clearSampleOnNode (const juce::String& nodeId);
+
+    /** Call only while holding `lock`. */
+    bool loadSampleOntoNodeUnlocked (const juce::String& nodeId, const juce::File& file);
+
+    /** Randomize wire chances/delays and light node variation — keeps graph topology. */
+    void randomizePattern();
+
+    bool savePatchToFile (const juce::File& file) const;
+    bool loadPatchFromFile (const juce::File& file);
 
     DrumSynth& getSynth() { return synth; }
 
@@ -49,9 +60,10 @@ private:
 
     void advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
     void fireNode (const juce::String& nodeId, float velocity, int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
+    void triggerNodeSound (const DrumNode& node, float velocity, RollMode mode);
+    void reloadSamplesForPatch();
     DrumNode* findNode (const juce::String& id);
     const DrumNode* findNode (const juce::String& id) const;
-    float sixteenthSec() const;
     int midiNoteFor (DrumKind k) const;
 
     Patch patch;
@@ -68,7 +80,6 @@ private:
 
     std::deque<Pulse> pending;
     std::vector<FireEvent> lockedPattern;
-    int lockWriteStep = 0;
     bool recordingLock = false;
 
     juce::StringArray recentFires;
@@ -77,4 +88,7 @@ private:
 
     double hostBpm = 0.0;
     bool followHostTransport = false;
+
+    juce::AudioFormatManager formatManager;
+    std::unordered_map<std::string, std::unique_ptr<juce::AudioBuffer<float>>> samples;
 };
