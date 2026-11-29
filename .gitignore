@@ -1,25 +1,24 @@
+
+*~
+*.a
+*_artefacts/
+/build-*/
+/build/
+/cmake-build-*/
+# Compiled binaries / IDE
+.DS_Store
+*.dylib
+# Editor / OS
+*.exe
+/.idea/
 # JUCE (clone or submodule — do not commit the tree)
 /libs/JUCE/
-
-# Compiled binaries / IDE
-/build/
-/build-*/
-/cmake-build-*/
-/out/
-/.vs/
-/.idea/
-/*.user
 *.o
-*.a
-*.so
-*.dylib
-*.exe
-.DS_Store
-
+/out/
 # Plugin artefacts copied locally
-*.vst3/
-*_artefacts/
-
-# Editor / OS
+*.so
 *.swp
-*~
+/*.user
+/.vs/
+*.vst3/
+web/
