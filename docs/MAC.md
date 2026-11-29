@@ -8,20 +8,40 @@ Grass Lab lives at `~/Vibes/grass-lab`. Put this repo next to it.
 
 ## 1. Clone next to Grass Lab
 
-On the Mac Studio Terminal (or a Cursor chat already attached to that machine / My Machines worker):
+On the Mac Studio Terminal (or a Cursor chat already attached to that machine / My Machines worker).
+
+### Fix Origin auth first (if clone says token not accepted)
+
+Stale `CURSOR_AUTH_TOKEN` / Keychain passwords override a good login. Reset, then clone:
 
 ```bash
-mkdir -p ~/Vibes
-cd ~/Vibes
+# Drop ambient / expired tokens that steal priority from login
+unset CURSOR_AUTH_TOKEN CURSOR_API_KEY
 
-# Prefer Cursor / Origin clone when you’re already on the Mac worker
-# (auth is already handled). Equivalent HTTPS:
-git clone --recurse-submodules \
-  https://origin.cursor.com/git/kirk-johnson/tmp-cf09ddda9be01248.git \
-  chain-reaction
+# Clear stored Origin session + reinstall git helper
+origin auth logout
+origin auth login          # browser → your Cursor account
+origin auth setup-git
+origin auth status         # should show YOUR email, Token: valid
+
+mkdir -p ~/Vibes && cd ~/Vibes
+origin repo clone kirk-johnson/tmp-cf09ddda9be01248 chain-reaction
+# or:
+# git clone --recurse-submodules \
+#   https://origin.cursor.com/kirk-johnson/tmp-cf09ddda9be01248.git \
+#   chain-reaction
 
 cd ~/Vibes/chain-reaction
 ```
+
+Do **not** type your Cursor account password into the git Username/Password prompt. If git still asks:
+
+| Field | Value |
+|--------|--------|
+| Username | `x-access-token` |
+| Password | output of `origin auth token` (after a successful login) |
+
+Optional: clear a bad Keychain entry — Keychain Access → search `origin.cursor.com` → delete internet password entries, then retry.
 
 If the clone already exists without JUCE:
 
