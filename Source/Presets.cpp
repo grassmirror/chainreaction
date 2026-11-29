@@ -15,6 +15,7 @@ DrumNode node (const char* id, DrumKind kind, float x, float y, int seedEvery = 
     n.rollChance = rollChance;
     n.rollMode = roll;
     n.gain = 0.9f;
+    n.env = defaultEnvelopeFor (kind);
     return n;
 }
 
@@ -128,32 +129,57 @@ Patch Presets::dubTechnoDrift()
     Patch p;
     p.name = "Dub Techno Drift";
 
-    auto kick = node ("kick", DrumKind::kick, 120, 230, 4, 0.0f, RollMode::none);
+    auto kick = node ("kick", DrumKind::kick, 50, 230, 4, 0.0f, RollMode::none);
     kick.gain = 0.95f;
     kick.pitch = -2.0f;
-    kick.tone = { 0.78f, 0.22f, 0.2f, 0.25f };
+    kick.tone = { 0.22f, 0.2f, 0.25f };
+    kick.env.decayMs = 520.0f;
+    kick.env.curve = 0.55f;
+    kick.fx.filterType = FilterType::lowpass;
+    kick.fx.cutoffHz = 2400.0f;
 
-    auto oh = node ("oh", DrumKind::openhat, 340, 130, 0, 0.0f, RollMode::none);
+    auto oh = node ("oh", DrumKind::openhat, 250, 110, 0, 0.0f, RollMode::none);
     oh.gain = 0.55f;
-    oh.tone = { 0.42f, 0.55f, 0.3f, 0.4f };
+    oh.tone = { 0.55f, 0.3f, 0.4f };
+    oh.env.decayMs = 240.0f;
+    oh.fx.filterType = FilterType::highpass;
+    oh.fx.cutoffHz = 6500.0f;
+    oh.fx.pan = 0.15f;
+    oh.fx.reverbSend = 0.25f;
 
-    auto hat = node ("hat", DrumKind::hat, 340, 330, 0, 0.08f, RollMode::roll);
+    auto hat = node ("hat", DrumKind::hat, 250, 350, 0, 0.08f, RollMode::roll);
     hat.gain = 0.38f;
-    hat.tone = { 0.18f, 0.6f, 0.35f, 0.35f };
+    hat.tone = { 0.6f, 0.35f, 0.35f };
+    hat.fx.pan = -0.25f;
+    hat.fx.delaySend = 0.2f;
 
-    auto rim = node ("rim", DrumKind::rim, 560, 200, 0, 0.06f, RollMode::slowdown);
+    auto rim = node ("rim", DrumKind::rim, 450, 190, 0, 0.06f, RollMode::slowdown);
     rim.gain = 0.5f;
     rim.pitch = -3.0f;
-    rim.tone = { 0.55f, 0.4f, 0.25f, 0.3f };
+    rim.tone = { 0.4f, 0.25f, 0.3f };
+    rim.env.decayMs = 70.0f;
+    rim.fx.filterType = FilterType::bandpass;
+    rim.fx.cutoffHz = 1400.0f;
+    rim.fx.resonance = 0.45f;
+    rim.fx.pan = 0.35f;
+    rim.fx.delaySend = 0.65f;
+    rim.fx.reverbSend = 0.35f;
 
-    auto perc = node ("perc", DrumKind::perc, 760, 290, 0, 0.1f, RollMode::slowdown);
+    auto perc = node ("perc", DrumKind::perc, 640, 320, 0, 0.1f, RollMode::slowdown);
     perc.gain = 0.42f;
     perc.pitch = -5.0f;
-    perc.tone = { 0.7f, 0.35f, 0.15f, 0.25f };
+    perc.tone = { 0.35f, 0.15f, 0.25f };
+    perc.env.decayMs = 220.0f;
+    perc.fx.pan = -0.4f;
+    perc.fx.delaySend = 0.55f;
+    perc.fx.reverbSend = 0.4f;
 
-    auto clap = node ("clap", DrumKind::clap, 560, 400, 0, 0.0f, RollMode::none);
+    auto clap = node ("clap", DrumKind::clap, 450, 420, 0, 0.0f, RollMode::none);
     clap.gain = 0.4f;
-    clap.tone = { 0.72f, 0.4f, 0.2f, 0.3f };
+    clap.tone = { 0.4f, 0.2f, 0.3f };
+    clap.env.decayMs = 380.0f;
+    clap.fx.reverbSend = 0.7f;
+    clap.fx.delaySend = 0.3f;
 
     p.nodes = { kick, oh, hat, rim, perc, clap };
     p.wires = {
@@ -173,6 +199,15 @@ Patch Presets::dubTechnoDrift()
     p.settings.fx.tapeStop = 0.0f;
     p.settings.fx.reverbThrow = 0.22f;
     p.settings.fx.halfTime = 0.0f;
+    p.settings.master.delayDivision = 2;
+    p.settings.master.delayFeedback = 0.62f;
+    p.settings.master.delayTone = 0.35f;
+    p.settings.master.delayMix = 0.85f;
+    p.settings.master.reverbSize = 0.85f;
+    p.settings.master.reverbDamping = 0.6f;
+    p.settings.master.reverbMix = 0.9f;
+    p.settings.master.glue = 0.35f;
+    p.settings.master.output = 0.62f;
     return p;
 }
 

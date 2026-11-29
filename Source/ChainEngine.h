@@ -30,7 +30,7 @@ public:
     void updateNodePosition (const juce::String& id, float x, float y);
     void updateNode (const DrumNode& node);
     void updateWire (const Wire& wire);
-    void addNode (DrumKind kind, float x, float y);
+    juce::String addNode (DrumKind kind, float x, float y);
     void removeNode (const juce::String& id);
     bool addWire (const juce::String& from, const juce::String& to);
     void removeWire (const juce::String& id);
@@ -38,9 +38,6 @@ public:
 
     bool loadSampleOntoNode (const juce::String& nodeId, const juce::File& file);
     void clearSampleOnNode (const juce::String& nodeId);
-
-    /** Call only while holding `lock`. */
-    bool loadSampleOntoNodeUnlocked (const juce::String& nodeId, const juce::File& file);
 
     /** Randomize wire chances/delays and light node variation — keeps graph topology. */
     void randomizePattern();
@@ -61,7 +58,6 @@ private:
     void advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
     void fireNode (const juce::String& nodeId, float velocity, int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
     void triggerNodeSound (const DrumNode& node, float velocity, RollMode mode);
-    void reloadSamplesForPatch();
     DrumNode* findNode (const juce::String& id);
     const DrumNode* findNode (const juce::String& id) const;
     int midiNoteFor (DrumKind k) const;
@@ -89,6 +85,14 @@ private:
     double hostBpm = 0.0;
     bool followHostTransport = false;
 
+    struct SampleData
+    {
+        juce::AudioBuffer<float> buffer;
+        double sampleRate = 44100.0;
+    };
+
     juce::AudioFormatManager formatManager;
-    std::unordered_map<std::string, std::unique_ptr<juce::AudioBuffer<float>>> samples;
+    std::unordered_map<std::string, SampleData> samples;
+
+    bool decodeSample (const juce::File& file, SampleData& out);
 };

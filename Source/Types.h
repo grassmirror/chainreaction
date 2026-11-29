@@ -1,7 +1,11 @@
 #pragma once
 
 #include <JuceHeader.h>
+#include <array>
 #include <vector>
+
+/** JUCE treats bare char* literals as ASCII; route UTF-8 UI text through this. */
+inline juce::String ui (const char* utf8) { return juce::String::fromUTF8 (utf8); }
 
 enum class DrumKind
 {
@@ -14,6 +18,7 @@ enum class DrumKind
     rim,
     perc,
     crash,
+    sample,
     count
 };
 
@@ -25,6 +30,14 @@ enum class RollMode
     stutter,
     speedup,
     slowdown
+};
+
+enum class FilterType
+{
+    off = 0,
+    lowpass,
+    highpass,
+    bandpass
 };
 
 inline const char* drumKindName (DrumKind k)
@@ -40,6 +53,8 @@ inline const char* drumKindName (DrumKind k)
         case DrumKind::rim:     return "RIM";
         case DrumKind::perc:    return "PERC";
         case DrumKind::crash:   return "CRASH";
+        case DrumKind::sample:  return "SAMPLE";
+        case DrumKind::count:
         default:                return "?";
     }
 }
@@ -58,13 +73,60 @@ inline const char* rollModeName (RollMode m)
     }
 }
 
-/** Per-hit synth shaping (also used when a sample is loaded). */
+/** Timbre controls for the built-in synth voices. */
 struct DrumTone
 {
-    float decay = 0.5f;   // 0 short .. 1 long
     float tone = 0.5f;    // pitch body / filter
     float snap = 0.45f;   // transient / noise amount
     float color = 0.5f;   // brightness / character
+};
+
+/** One-shot AHDSR: sustain is held for `gateMs`, then released. */
+struct Envelope
+{
+    float attackMs = 0.5f;
+    float holdMs = 0.0f;
+    float decayMs = 250.0f;
+    float sustain = 0.0f;
+    float gateMs = 0.0f;
+    float releaseMs = 40.0f;
+    float curve = 0.6f;          // 0 linear .. 1 punchy/exponential
+    float pitchEnvSemis = 0.0f;  // start offset, decays to 0
+    float pitchEnvMs = 30.0f;
+};
+
+inline Envelope defaultEnvelopeFor (DrumKind k)
+{
+    Envelope e;
+    switch (k)
+    {
+        case DrumKind::kick:    e = { 0.5f, 5.0f, 380.0f, 0.0f, 0.0f, 40.0f, 0.7f, 0.0f, 30.0f }; break;
+        case DrumKind::snare:   e = { 0.3f, 0.0f, 200.0f, 0.0f, 0.0f, 30.0f, 0.6f, 0.0f, 30.0f }; break;
+        case DrumKind::hat:     e = { 0.1f, 0.0f, 60.0f, 0.0f, 0.0f, 15.0f, 0.7f, 0.0f, 30.0f }; break;
+        case DrumKind::openhat: e = { 0.3f, 0.0f, 420.0f, 0.0f, 0.0f, 60.0f, 0.5f, 0.0f, 30.0f }; break;
+        case DrumKind::clap:    e = { 0.3f, 0.0f, 240.0f, 0.0f, 0.0f, 40.0f, 0.6f, 0.0f, 30.0f }; break;
+        case DrumKind::tom:     e = { 0.5f, 0.0f, 320.0f, 0.0f, 0.0f, 40.0f, 0.55f, 0.0f, 30.0f }; break;
+        case DrumKind::rim:     e = { 0.0f, 0.0f, 45.0f, 0.0f, 0.0f, 10.0f, 0.8f, 0.0f, 30.0f }; break;
+        case DrumKind::crash:   e = { 1.0f, 0.0f, 1300.0f, 0.0f, 0.0f, 200.0f, 0.4f, 0.0f, 30.0f }; break;
+        case DrumKind::perc:    e = { 0.3f, 0.0f, 150.0f, 0.0f, 0.0f, 25.0f, 0.65f, 0.0f, 30.0f }; break;
+        case DrumKind::sample:  e = { 1.0f, 0.0f, 50.0f, 1.0f, 4000.0f, 60.0f, 0.3f, 0.0f, 30.0f }; break;
+        case DrumKind::count:
+        default: break;
+    }
+    return e;
+}
+
+/** Per-module insert effects and send levels. */
+struct ModuleFx
+{
+    FilterType filterType = FilterType::off;
+    float cutoffHz = 8000.0f;
+    float resonance = 0.2f;
+    float drive = 0.0f;
+    float crush = 0.0f;
+    float pan = 0.0f;         // -1 .. 1
+    float delaySend = 0.0f;
+    float reverbSend = 0.0f;
 };
 
 struct DrumNode
@@ -80,9 +142,13 @@ struct DrumNode
     float pitch = 0.0f;
     int seedEvery = 0;
     DrumTone tone;
+    Envelope env;
+    ModuleFx fx;
     juce::String samplePath;
     juce::String sampleName;
     bool useSample = false;
+    float sampleStart = 0.0f; // 0 .. 0.95 of the file
+    bool sampleReverse = false;
     bool flashing = false;
 };
 
@@ -103,6 +169,33 @@ struct FxRates
     float halfTime = 0.03f;
 };
 
+/** Delay time choices, in 16th notes. */
+inline const std::array<int, 6>& delayDivisionSteps()
+{
+    static const std::array<int, 6> steps { 1, 2, 3, 4, 6, 8 };
+    return steps;
+}
+
+inline juce::StringArray delayDivisionNames()
+{
+    return { "1/16", "1/8", "1/8 dotted", "1/4", "1/4 dotted", "1/2" };
+}
+
+struct MasterFx
+{
+    int delayDivision = 2;
+    float delayFeedback = 0.45f;
+    float delayTone = 0.5f;
+    float delayMix = 0.8f;
+    float reverbSize = 0.65f;
+    float reverbDamping = 0.45f;
+    float reverbWidth = 1.0f;
+    float reverbMix = 0.8f;
+    float filter = 0.0f;   // -1 lowpass .. 0 off .. +1 highpass
+    float glue = 0.2f;
+    float output = 0.8f;
+};
+
 struct MachineSettings
 {
     float bpm = 140.0f;
@@ -112,6 +205,7 @@ struct MachineSettings
     bool locked = false;
     bool running = false;
     FxRates fx;
+    MasterFx master;
 };
 
 struct FireEvent

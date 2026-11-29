@@ -14,9 +14,13 @@ This is an original implementation of that *chain-reaction* idea — not a binar
 
 - Node graph: drag drum boxes, Shift-drag to wire them
 - Weighted wire probability + delay (in 16th notes) — edit **Connection %** in the inspector
-- Drag-and-drop WAV/AIFF/FLAC/OGG samples onto modules
-- Drum tone fine-tune: Decay / Tone / Snap / Color (works with synth and samples)
-- Randomize pattern (wire odds, delays, light tone variation)
+- **Sample module**: drop a WAV/AIFF/FLAC/OGG on empty canvas to create one (or add SAMPLE and drop/load a file); sample start + reverse
+- Drop audio onto any existing module to replace its synth voice with the sample
+- Per-module **envelope**: Attack, Hold, Decay, Sustain, Gate, Release, Curve, plus a pitch envelope — with a live preview
+- Per-module **FX**: filter (LP / HP / BP, cutoff, resonance), drive, bitcrush, pan, delay send, reverb send
+- **Global FX**: tempo-synced ping-pong delay, reverb, master LP/HP filter sweep, drive, glue compressor, output level, safety limiter
+- Drum timbre: Tone / Snap / Color
+- Randomize pattern (wire odds, delays, light tone/envelope variation)
 - Save / load user presets (`.crpatch`) plus factory presets
 - Seed pulses so the chain keeps running
 - Per-box roll / burst / stutter / speed-up / slow-down chance
@@ -104,9 +108,11 @@ Run the Standalone binary and hit **PLAY**. Use the same patch graph and control
 | Move a drum | Drag the box |
 | Connect drums | Shift-drag from one box to another |
 | Add a drum | Double-click the canvas, or pick a kind from **+ Add module** |
-| Drop a sample | Drag a WAV/AIFF/FLAC/OGG file onto a module |
+| New Sample module | Drop a WAV/AIFF/FLAC/OGG on empty canvas, or **+ Add module → SAMPLE** then drop / **Load sample...** |
+| Sample on a drum | Drop an audio file onto an existing module |
 | Delete | Select box/wire → **Delete** or Backspace |
-| Inspect | Click a module or wire — tune sound, roll, seed, or connection % |
+| Inspect | Click a module: **Sound**, **Envelope** and **FX** tabs. Click a wire: connection % and delay |
+| Global FX | Bottom panel tabs: **Chaos FX**, **Delay**, **Reverb**, **Master** |
 | Randomize | **Randomize** reshuffles wire odds / delays / light tone |
 | Save / Load | **Save** / **Load** user presets (Documents/Chain Reaction) |
 | Factory presets | Dropdown in the header |
@@ -115,6 +121,16 @@ Run the Standalone binary and hit **PLAY**. Use the same patch graph and control
 **Seed**: set a module’s Seed every to `16` (every bar) so the chain restarts if it dies. Factory presets already seed the kick.
 
 **Connection %**: click a wire (or the % chip on it), then drag **Connection %** in the inspector.
+
+## Offline render test
+
+Renders every preset (plus a sample module with all FX engaged) and checks for silence, clipping and NaNs:
+
+```bash
+cmake -B build -DCHAIN_REACTION_TESTS=ON
+cmake --build build --target ChainReactionRenderTest
+./build/ChainReactionRenderTest_artefacts/Release/ChainReactionRenderTest /tmp/cr-render
+```
 
 ## Note on platforms
 

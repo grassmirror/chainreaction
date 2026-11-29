@@ -3,11 +3,10 @@
 #include "PatchGraphComponent.h"
 #include "PluginProcessor.h"
 
-/** Compact labeled slider used throughout the editor. */
 class LabeledSlider : public juce::Component
 {
 public:
-    LabeledSlider (const juce::String& labelText, juce::Slider::SliderStyle style = juce::Slider::LinearHorizontal);
+    explicit LabeledSlider (const juce::String& labelText);
 
     void resized() override;
     juce::Slider& getSlider() { return slider; }
@@ -16,6 +15,47 @@ public:
 private:
     juce::Label label;
     juce::Slider slider;
+};
+
+class LabeledCombo : public juce::Component
+{
+public:
+    explicit LabeledCombo (const juce::String& labelText);
+
+    void resized() override;
+    juce::ComboBox& getCombo() { return combo; }
+    void setEnabled (bool shouldBeEnabled);
+
+private:
+    juce::Label label;
+    juce::ComboBox combo;
+};
+
+class SegmentedTabs : public juce::Component
+{
+public:
+    explicit SegmentedTabs (const juce::StringArray& names);
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+    int getSelected() const { return selected; }
+    void setSelected (int index);
+
+    std::function<void (int)> onChange;
+
+private:
+    juce::OwnedArray<juce::TextButton> buttons;
+    int selected = 0;
+};
+
+class EnvelopeView : public juce::Component
+{
+public:
+    void setEnvelope (const Envelope& e) { env = e; repaint(); }
+    void paint (juce::Graphics& g) override;
+
+private:
+    Envelope env;
 };
 
 class ChainReactionAudioProcessorEditor : public juce::AudioProcessorEditor,
@@ -35,22 +75,27 @@ private:
     void showNodeInspector (const DrumNode& n);
     void showWireInspector (const Wire& w);
     void clearInspector();
+    void refreshInspectorFromEngine();
+    void updateInspectorVisibility();
+    void updateBottomVisibility();
+    void layoutInspector (juce::Rectangle<int> area);
     void applyNodeFromUi();
     void applyWireFromUi();
+    void loadSampleIntoSelected();
     void saveUserPreset();
     void loadUserPreset();
     void styleCombo (juce::ComboBox& box);
     void styleButton (juce::TextButton& button, juce::Colour accent);
 
+    juce::Rectangle<int> inspectorBounds() const;
+    juce::Rectangle<int> bottomBounds() const;
+
     ChainReactionAudioProcessor& proc;
     PatchGraphComponent graph;
 
-    juce::Label brandLabel;
-    juce::Label subtitleLabel;
+    juce::Label brandLabel, subtitleLabel;
     juce::Label sectionMachine;
-    juce::Label sectionFx;
-    juce::Label inspectorTitle;
-    juce::Label inspectorHint;
+    juce::Label inspectorTitle, inspectorHint;
 
     juce::TextButton playButton { "Play" };
     juce::TextButton lockButton { "Lock" };
@@ -58,32 +103,74 @@ private:
     juce::TextButton saveButton { "Save" };
     juce::TextButton loadButton { "Load" };
     juce::TextButton deleteButton { "Delete" };
-    juce::TextButton clearSampleButton { "Clear sample" };
-
     juce::ComboBox presetBox;
     juce::ComboBox addKindBox;
-    juce::ComboBox kindBox;
-    juce::ComboBox rollModeBox;
 
+    // Global: machine (always visible)
     LabeledSlider bpmSlider { "BPM" };
     LabeledSlider chaosSlider { "Chaos" };
-    LabeledSlider damageSlider { "Damage" };
     LabeledSlider swingSlider { "Swing" };
-    LabeledSlider dropoutSlider { "Dropout %" };
-    LabeledSlider tapeSlider { "Tape stop %" };
-    LabeledSlider reverbSlider { "Reverb throw %" };
-    LabeledSlider halfSlider { "Half-time %" };
 
-    LabeledSlider rollSlider { "Roll chance" };
+    // Global: tabbed effects
+    SegmentedTabs globalTabs { { "Chaos FX", "Delay", "Reverb", "Master" } };
+    LabeledSlider dropoutSlider { "Dropout odds" };
+    LabeledSlider tapeSlider { "Tape stop odds" };
+    LabeledSlider throwSlider { "Reverb throw odds" };
+    LabeledSlider halfSlider { "Half-time odds" };
+    LabeledCombo delayTimeCombo { "Delay time" };
+    LabeledSlider delayFeedbackSlider { "Feedback" };
+    LabeledSlider delayToneSlider { "Tone" };
+    LabeledSlider delayMixSlider { "Return level" };
+    LabeledSlider reverbSizeSlider { "Size" };
+    LabeledSlider reverbDampSlider { "Damping" };
+    LabeledSlider reverbWidthSlider { "Width" };
+    LabeledSlider reverbMixSlider { "Return level" };
+    LabeledSlider masterFilterSlider { "Filter (LP / HP)" };
+    LabeledSlider damageSlider { "Drive" };
+    LabeledSlider glueSlider { "Glue comp" };
+    LabeledSlider outputSlider { "Output" };
+
+    // Inspector: module
+    SegmentedTabs moduleTabs { { "Sound", "Envelope", "FX" } };
+
+    LabeledCombo kindCombo { "Type" };
+    LabeledCombo rollModeCombo { "Roll mode" };
     LabeledSlider gainSlider { "Gain" };
-    LabeledSlider pitchSlider { "Pitch (st)" };
-    LabeledSlider seedSlider { "Seed every" };
-    LabeledSlider decaySlider { "Decay" };
+    LabeledSlider pitchSlider { "Pitch" };
+    LabeledSlider rollSlider { "Roll chance" };
+    LabeledSlider seedSlider { "Seed every (16ths)" };
     LabeledSlider toneSlider { "Tone" };
     LabeledSlider snapSlider { "Snap" };
     LabeledSlider colorSlider { "Color" };
+    LabeledSlider sampleStartSlider { "Sample start" };
+    juce::ToggleButton reverseToggle { "Reverse sample" };
+    juce::TextButton loadSampleButton { "Load sample..." };
+    juce::TextButton clearSampleButton { "Clear sample" };
+
+    EnvelopeView envView;
+    LabeledSlider attackSlider { "Attack" };
+    LabeledSlider holdSlider { "Hold" };
+    LabeledSlider decaySlider { "Decay" };
+    LabeledSlider sustainSlider { "Sustain" };
+    LabeledSlider gateSlider { "Gate (sustain time)" };
+    LabeledSlider releaseSlider { "Release" };
+    LabeledSlider curveSlider { "Curve" };
+    juce::TextButton resetEnvButton { "Reset to default" };
+    LabeledSlider pitchEnvSlider { "Pitch env amount" };
+    LabeledSlider pitchEnvTimeSlider { "Pitch env time" };
+
+    LabeledCombo filterTypeCombo { "Filter" };
+    LabeledSlider cutoffSlider { "Cutoff" };
+    LabeledSlider resonanceSlider { "Resonance" };
+    LabeledSlider driveSlider { "Drive" };
+    LabeledSlider crushSlider { "Bitcrush" };
+    LabeledSlider panSlider { "Pan" };
+    LabeledSlider delaySendSlider { "Delay send" };
+    LabeledSlider reverbSendSlider { "Reverb send" };
+
+    // Inspector: wire
     LabeledSlider chanceSlider { "Connection %" };
-    LabeledSlider delaySlider { "Delay (16ths)" };
+    LabeledSlider wireDelaySlider { "Delay (16ths)" };
 
     juce::String inspectNodeId;
     juce::String inspectWireId;

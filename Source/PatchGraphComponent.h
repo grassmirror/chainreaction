@@ -25,14 +25,23 @@ public:
     void fileDragExit (const juce::StringArray& files) override;
     void filesDropped (const juce::StringArray& files, int x, int y) override;
 
+    void selectNode (const juce::String& id) { selectedNode = id; selectedWire = {}; repaint(); }
+    void clearSelection() { selectedNode = {}; selectedWire = {}; repaint(); }
+
+    /** First free spot on the canvas (graph coordinates) for a new module. */
+    juce::Point<float> findFreeSpot() const;
+
     std::function<void (const DrumNode&)> onNodeSelected;
     std::function<void (const Wire&)> onWireSelected;
     std::function<void()> onPatchChanged;
 
 private:
     void timerCallback() override;
+    void keepNodesInside();
     juce::Rectangle<float> nodeBounds (const DrumNode& n) const;
-    void drawWire (juce::Graphics& g, const Wire& w, const DrumNode* a, const DrumNode* b, bool selected);
+    void drawWire (juce::Graphics& g, const Wire& w, const DrumNode* a, const DrumNode* b, bool selected, bool twoWay);
+    juce::Line<float> wireLine (const DrumNode& a, const DrumNode& b, bool twoWay) const;
+    static bool isTwoWay (const Wire& w, const std::vector<Wire>& wires);
     juce::String hitNodeId (juce::Point<float> p) const;
 
     ChainEngine& engine;
@@ -44,6 +53,7 @@ private:
     bool wiring = false;
     juce::StringArray flashIds;
     juce::String dropHoverNode;
+    juce::Point<float> dropPos;
     bool draggingFiles = false;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (PatchGraphComponent)

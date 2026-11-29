@@ -13,6 +13,14 @@ juce::String makeId (const char* prefix)
 
 void ChainEngine::setPatch (const Patch& p)
 {
+    std::unordered_map<std::string, SampleData> decoded;
+    for (const auto& n : p.nodes)
+    {
+        SampleData data;
+        if (n.useSample && n.samplePath.isNotEmpty() && decodeSample (juce::File (n.samplePath), data))
+            decoded[n.id.toStdString()] = std::move (data);
+    }
+
     const juce::ScopedLock sl (lock);
     patch = p;
     settings = p.settings;
@@ -21,7 +29,8 @@ void ChainEngine::setPatch (const Patch& p)
     recordingLock = settings.locked;
     globalStep = 0;
     sampleCounter = 0.0;
-    reloadSamplesForPatch();
+    synth.setMaster (settings.master);
+    samples = std::move (decoded);
 }
 
 Patch ChainEngine::getPatch() const
@@ -48,12 +57,14 @@ void ChainEngine::setSettings (const MachineSettings& s)
         recordingLock = false;
     }
     synth.setDamage (settings.damage);
+    synth.setMaster (settings.master);
 }
 
 void ChainEngine::prepare (double sampleRate, int samplesPerBlock)
 {
     sr = sampleRate;
-    formatManager.registerBasicFormats();
+    if (formatManager.getNumKnownFormats() == 0)
+        formatManager.registerBasicFormats();
     synth.prepare (sampleRate, samplesPerBlock);
     samplesPerSixteenth = (sr * 60.0) / (settings.bpm * 4.0);
 }
@@ -104,6 +115,8 @@ int ChainEngine::midiNoteFor (DrumKind k) const
         case DrumKind::rim:     return 37;
         case DrumKind::crash:   return 49;
         case DrumKind::perc:    return 41;
+        case DrumKind::sample:  return 60;
+        case DrumKind::count:
         default:                return 36;
     }
 }
@@ -122,21 +135,6 @@ const DrumNode* ChainEngine::findNode (const juce::String& id) const
     return nullptr;
 }
 
-void ChainEngine::reloadSamplesForPatch()
-{
-    // Caller must hold lock (setPatch does).
-    samples.clear();
-    for (auto& n : patch.nodes)
-    {
-        if (n.useSample && n.samplePath.isNotEmpty())
-        {
-            const juce::File f (n.samplePath);
-            if (f.existsAsFile())
-                loadSampleOntoNodeUnlocked (n.id, f);
-        }
-    }
-}
-
 void ChainEngine::triggerNodeSound (const DrumNode& node, float velocity, RollMode mode)
 {
     VoiceTrigger trig;
@@ -146,11 +144,18 @@ void ChainEngine::triggerNodeSound (const DrumNode& node, float velocity, RollMo
     trig.gain = node.gain;
     trig.roll = mode;
     trig.tone = node.tone;
+    trig.env = node.env;
+    trig.fx = node.fx;
+    trig.sampleStart = node.sampleStart;
+    trig.sampleReverse = node.sampleReverse;
     if (node.useSample)
     {
         auto it = samples.find (node.id.toStdString());
         if (it != samples.end())
-            trig.sample = it->second.get();
+        {
+            trig.sample = &it->second.buffer;
+            trig.sampleRate = it->second.sampleRate;
+        }
     }
     synth.trigger (trig);
 }
@@ -323,6 +328,7 @@ void ChainEngine::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& m
     }
 
     synth.setDamage (settings.damage);
+    synth.setTempo (bpm);
 
     if (run)
     {
@@ -375,19 +381,26 @@ void ChainEngine::updateWire (const Wire& wire)
         if (w.id == wire.id) { w = wire; return; }
 }
 
-void ChainEngine::addNode (DrumKind kind, float x, float y)
+juce::String ChainEngine::addNode (DrumKind kind, float x, float y)
 {
     const juce::ScopedLock sl (lock);
     DrumNode n;
     n.id = makeId ("n");
     n.kind = kind;
     n.label = drumKindName (kind);
+    n.env = defaultEnvelopeFor (kind);
     n.x = x;
     n.y = y;
     n.seedEvery = patch.nodes.empty() ? 16 : 0;
     n.rollChance = 0.12f;
     n.rollMode = RollMode::burst;
+    if (kind == DrumKind::sample)
+    {
+        n.rollChance = 0.0f;
+        n.rollMode = RollMode::none;
+    }
     patch.nodes.push_back (n);
+    return n.id;
 }
 
 void ChainEngine::removeNode (const juce::String& id)
@@ -435,34 +448,43 @@ juce::StringArray ChainEngine::consumeFlashes()
     return out;
 }
 
-bool ChainEngine::loadSampleOntoNodeUnlocked (const juce::String& nodeId, const juce::File& file)
+bool ChainEngine::decodeSample (const juce::File& file, SampleData& out)
 {
     if (! file.existsAsFile()) return false;
     if (formatManager.getNumKnownFormats() == 0)
         formatManager.registerBasicFormats();
 
     std::unique_ptr<juce::AudioFormatReader> reader (formatManager.createReaderFor (file));
-    if (reader == nullptr) return false;
+    if (reader == nullptr || reader->lengthInSamples < 2) return false;
 
-    auto buffer = std::make_unique<juce::AudioBuffer<float>> ((int) reader->numChannels,
-                                                              (int) reader->lengthInSamples);
-    reader->read (buffer.get(), 0, (int) reader->lengthInSamples, 0, true, true);
-
-    auto* node = findNode (nodeId);
-    if (node == nullptr) return false;
-
-    samples[nodeId.toStdString()] = std::move (buffer);
-    node->samplePath = file.getFullPathName();
-    node->sampleName = file.getFileNameWithoutExtension();
-    node->useSample = true;
-    node->label = node->sampleName;
+    // Cap at 30 s so a stray long file can't eat memory.
+    const auto maxLength = (juce::int64) (reader->sampleRate * 30.0);
+    const auto length = (int) (reader->lengthInSamples < maxLength ? reader->lengthInSamples : maxLength);
+    out.buffer.setSize ((int) juce::jlimit (1u, 2u, reader->numChannels), length);
+    reader->read (&out.buffer, 0, length, 0, true, true);
+    out.sampleRate = reader->sampleRate > 0.0 ? reader->sampleRate : 44100.0;
     return true;
 }
 
 bool ChainEngine::loadSampleOntoNode (const juce::String& nodeId, const juce::File& file)
 {
+    SampleData data;
+    if (! decodeSample (file, data))
+        return false;
+
     const juce::ScopedLock sl (lock);
-    return loadSampleOntoNodeUnlocked (nodeId, file);
+    auto* node = findNode (nodeId);
+    if (node == nullptr) return false;
+
+    if (! node->useSample)
+        node->env = defaultEnvelopeFor (DrumKind::sample);
+
+    samples[nodeId.toStdString()] = std::move (data);
+    node->samplePath = file.getFullPathName();
+    node->sampleName = file.getFileNameWithoutExtension();
+    node->useSample = true;
+    node->label = node->sampleName;
+    return true;
 }
 
 void ChainEngine::clearSampleOnNode (const juce::String& nodeId)
@@ -475,6 +497,7 @@ void ChainEngine::clearSampleOnNode (const juce::String& nodeId)
         n->samplePath = {};
         n->sampleName = {};
         n->label = drumKindName (n->kind);
+        n->env = defaultEnvelopeFor (n->kind);
     }
 }
 
@@ -490,7 +513,9 @@ void ChainEngine::randomizePattern()
     {
         n.rollChance = rng.nextFloat() * 0.45f;
         n.pitch = rng.nextFloat() * 6.0f - 3.0f;
-        n.tone.decay = 0.25f + rng.nextFloat() * 0.6f;
+        const auto base = defaultEnvelopeFor (n.useSample ? DrumKind::sample : n.kind);
+        n.env.decayMs = base.decayMs * (0.6f + rng.nextFloat() * 0.9f);
+        n.env.curve = juce::jlimit (0.0f, 1.0f, base.curve + (rng.nextFloat() - 0.5f) * 0.4f);
         n.tone.tone = 0.25f + rng.nextFloat() * 0.6f;
         n.tone.snap = 0.2f + rng.nextFloat() * 0.7f;
         n.tone.color = 0.2f + rng.nextFloat() * 0.7f;

@@ -84,3 +84,31 @@ target_link_libraries(ChainReaction
 )
 
 juce_generate_juce_header(ChainReaction)
+
+# Offline audio smoke test: cmake -DCHAIN_REACTION_TESTS=ON, then build ChainReactionRenderTest.
+option(CHAIN_REACTION_TESTS "Build the offline render test" OFF)
+if(CHAIN_REACTION_TESTS)
+    juce_add_console_app(ChainReactionRenderTest PRODUCT_NAME "ChainReactionRenderTest")
+    target_sources(ChainReactionRenderTest
+        PRIVATE
+            tests/RenderTest.cpp
+            Source/ChainEngine.cpp
+            Source/DrumSynth.cpp
+            Source/Presets.cpp
+    )
+    target_include_directories(ChainReactionRenderTest PRIVATE ${CMAKE_CURRENT_SOURCE_DIR}/Source)
+    target_compile_definitions(ChainReactionRenderTest
+        PRIVATE
+            JUCE_WEB_BROWSER=0
+            JUCE_USE_CURL=0
+    )
+    target_link_libraries(ChainReactionRenderTest
+        PRIVATE
+            juce::juce_audio_utils
+            juce::juce_dsp
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags
+    )
+    juce_generate_juce_header(ChainReactionRenderTest)
+endif()
