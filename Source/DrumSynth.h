@@ -17,6 +17,7 @@ struct VoiceTrigger
     double sampleRate = 44100.0;
     float sampleStart = 0.0f;
     bool sampleReverse = false;
+    int startDelay = 0; // samples to wait before sounding (block offset, flam grace)
 };
 
 class DrumSynth
@@ -58,6 +59,7 @@ private:
         Envelope env;
         ModuleFx fx;
         int age = 0;
+        int delayLeft = 0;
         float velocity = 1.0f;
         float gain = 1.0f;
         float phase = 0.0f;

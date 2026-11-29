@@ -211,9 +211,133 @@ Patch Presets::dubTechnoDrift()
     return p;
 }
 
+// Slow-motion trap drums in a dub space: sparse kick + sub, a late snare with
+// ghosts and flams around it, trap hats that roll now and then, and a crushed
+// knock whose hits get thrown into the delay through parameter locks.
+Patch Presets::slowMoSpace()
+{
+    Patch p;
+    p.name = "Slow-Mo Space";
+
+    auto kick = node ("kick", DrumKind::kick, 50, 150, 32, 0.0f, RollMode::none);
+    kick.gain = 0.85f;
+    kick.pitch = -3.0f;
+    kick.tone = { 0.3f, 0.45f, 0.3f };
+    kick.env.decayMs = 300.0f;
+
+    auto sub = node ("sub", DrumKind::sub, 50, 360, 32, 0.0f, RollMode::none);
+    sub.gain = 0.72f;
+    sub.tone = { 0.3f, 0.15f, 0.35f };
+    sub.env.decayMs = 1400.0f;
+    sub.env.releaseMs = 300.0f;
+    sub.pitchDrift = 0.25f;
+    sub.driftRate = 0.1f;
+    sub.fx.filterType = FilterType::lowpass;
+    sub.fx.cutoffHz = 900.0f;
+
+    auto snare = node ("snare", DrumKind::snare, 290, 80, 0, 0.05f, RollMode::slowdown);
+    snare.gain = 0.7f;
+    snare.pitch = -2.0f;
+    snare.tone = { 0.45f, 0.65f, 0.35f };
+    snare.env.decayMs = 240.0f;
+    snare.flamChance = 0.18f;
+    snare.flamMs = 26.0f;
+    snare.fx.reverbSend = 0.35f;
+    snare.fx.delaySend = 0.12f;
+
+    auto ghost = node ("ghost", DrumKind::ghostSnare, 290, 290, 0, 0.12f, RollMode::roll);
+    ghost.gain = 0.55f;
+    ghost.ghostChance = 0.75f;
+    ghost.ghostLevel = 0.3f;
+    ghost.flamChance = 0.3f;
+    ghost.flamMs = 18.0f;
+    ghost.velocityDrift = 0.4f;
+    ghost.fx.pan = -0.2f;
+    ghost.fx.reverbSend = 0.2f;
+
+    auto hat = node ("hat", DrumKind::hat, 530, 40, 4, 0.28f, RollMode::roll);
+    hat.gain = 0.4f;
+    hat.tone = { 0.6f, 0.5f, 0.45f };
+    hat.env.decayMs = 35.0f;
+    hat.ghostChance = 0.45f;
+    hat.ghostLevel = 0.35f;
+    hat.velocityDrift = 0.5f;
+    hat.pitchDrift = 0.6f;
+    hat.driftRate = 0.4f;
+    hat.fx.pan = 0.3f;
+    hat.stepLocks[14].delayOn = true;
+    hat.stepLocks[14].delaySend = 0.6f;
+
+    auto knock = node ("knock", DrumKind::rim, 530, 230, 0, 0.1f, RollMode::stutter);
+    knock.gain = 0.5f;
+    knock.pitch = -7.0f;
+    knock.tone = { 0.35f, 0.7f, 0.3f };
+    knock.env.decayMs = 45.0f;
+    knock.fx.crush = 0.45f;
+    knock.fx.filterType = FilterType::bandpass;
+    knock.fx.cutoffHz = 1800.0f;
+    knock.fx.resonance = 0.35f;
+    knock.fx.pan = 0.4f;
+    knock.fx.delaySend = 0.2f;
+    knock.pitchDrift = 0.8f;
+    knock.chanceDrift = 0.4f;
+
+    auto perc = node ("drop", DrumKind::perc, 530, 400, 0, 0.0f, RollMode::none);
+    perc.gain = 0.4f;
+    perc.pitch = -12.0f;
+    perc.tone = { 0.3f, 0.3f, 0.2f };
+    perc.env.decayMs = 350.0f;
+    perc.fx.pan = -0.45f;
+    perc.fx.reverbSend = 0.6f;
+    perc.fx.delaySend = 0.4f;
+
+    p.nodes = { kick, sub, snare, ghost, hat, knock, perc };
+
+    auto throwWire = wire ("throw", "snare", "knock", 0.4f, 3);
+    throwWire.locks.delayOn = true;
+    throwWire.locks.delaySend = 0.85f;
+    throwWire.locks.reverbOn = true;
+    throwWire.locks.reverbSend = 0.5f;
+
+    auto darkWire = wire ("dark", "knock", "drop", 0.35f, 5);
+    darkWire.locks.filterOn = true;
+    darkWire.locks.cutoffHz = 700.0f;
+    darkWire.locks.decayOn = true;
+    darkWire.locks.decayScale = 1.8f;
+
+    p.wires = {
+        wire ("backbeat", "kick", "snare", 0.95f, 16),
+        wire ("bounce", "sub", "ghost", 0.45f, 7),
+        wire ("after", "snare", "ghost", 0.6f, 3),
+        throwWire,
+        wire ("skip", "ghost", "knock", 0.3f, 2),
+        darkWire,
+    };
+
+    p.settings.bpm = 140.0f;
+    p.settings.chaos = 0.1f;
+    p.settings.damage = 0.08f;
+    p.settings.swing = 0.22f;
+    p.settings.swingGrid = 0;
+    p.settings.fx.dropout = 0.03f;
+    p.settings.fx.reverbThrow = 0.12f;
+    p.settings.fx.halfTime = 0.0f;
+    p.settings.master.delayDivision = 2;
+    p.settings.master.delayFeedback = 0.55f;
+    p.settings.master.delayTone = 0.3f;
+    p.settings.master.delayMix = 0.8f;
+    p.settings.master.reverbSize = 0.8f;
+    p.settings.master.reverbDamping = 0.65f;
+    p.settings.master.reverbMix = 0.7f;
+    p.settings.master.filter = -0.08f;
+    p.settings.master.glue = 0.3f;
+    p.settings.master.output = 0.6f;
+    return p;
+}
+
 juce::StringArray Presets::names()
 {
-    return { "Breakcore Starter", "IDM Lattice", "Half-Time Grind", "Dub Techno Drift" };
+    return { "Breakcore Starter", "IDM Lattice", "Half-Time Grind", "Dub Techno Drift", "Slow-Mo Space" };
 }
 
 Patch Presets::byName (const juce::String& name)
@@ -224,5 +348,7 @@ Patch Presets::byName (const juce::String& name)
         return halfTimeGrind();
     if (name == "Dub Techno Drift")
         return dubTechnoDrift();
+    if (name == "Slow-Mo Space")
+        return slowMoSpace();
     return breakcoreStarter();
 }

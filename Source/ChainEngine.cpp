@@ -87,12 +87,7 @@ void ChainEngine::setPlaying (bool shouldPlay)
     const juce::ScopedLock sl (lock);
     settings.running = shouldPlay;
     if (shouldPlay)
-    {
         sampleCounter = 0.0;
-        for (auto& n : patch.nodes)
-            if (n.seedEvery > 0)
-                pending.push_back ({ n.id, globalStep, 1.0f });
-    }
     else
     {
         synth.setTapeRate (1.0f);
@@ -116,6 +111,8 @@ int ChainEngine::midiNoteFor (DrumKind k) const
         case DrumKind::crash:   return 49;
         case DrumKind::perc:    return 41;
         case DrumKind::sample:  return 60;
+        case DrumKind::sub:     return 35;
+        case DrumKind::ghostSnare: return 40;
         case DrumKind::count:
         default:                return 36;
     }
@@ -135,14 +132,79 @@ const DrumNode* ChainEngine::findNode (const juce::String& id) const
     return nullptr;
 }
 
-void ChainEngine::triggerNodeSound (const DrumNode& node, float velocity, RollMode mode)
+namespace
 {
+float hashToUnit (juce::uint32 x)
+{
+    x ^= x >> 16; x *= 0x7feb352du;
+    x ^= x >> 15; x *= 0x846ca68bu;
+    x ^= x >> 16;
+    return (float) x / 4294967295.0f * 2.0f - 1.0f;
+}
+
+void applyLocks (VoiceTrigger& t, const LockSet& l)
+{
+    if (l.delayOn)  t.fx.delaySend = l.delaySend;
+    if (l.reverbOn) t.fx.reverbSend = l.reverbSend;
+    if (l.filterOn)
+    {
+        if (t.fx.filterType == FilterType::off)
+            t.fx.filterType = FilterType::lowpass;
+        t.fx.cutoffHz = l.cutoffHz;
+    }
+    if (l.pitchOn) t.pitchSemis += l.pitchSemis;
+    if (l.decayOn)
+    {
+        t.env.decayMs *= l.decayScale;
+        t.env.gateMs *= l.decayScale;
+        t.env.releaseMs *= l.decayScale;
+    }
+    if (l.levelOn) t.gain *= l.level;
+}
+}
+
+float ChainEngine::driftValue (const DrumNode& node, int channel) const
+{
+    // 0 -> one cycle per 8 bars, 1 -> one per beat.
+    const double period = 128.0 * std::pow (1.0 / 32.0, (double) juce::jlimit (0.0f, 1.0f, node.driftRate));
+    const double pos = ((double) globalStep + sampleCounter / juce::jmax (1.0, samplesPerSixteenth)) / period;
+    const auto cell = (juce::int64) std::floor (pos);
+    float fr = (float) (pos - (double) cell);
+    fr = fr * fr * (3.0f - 2.0f * fr);
+    const auto seed = (juce::uint32) node.id.hashCode() ^ ((juce::uint32) channel * 0x9E3779B9u);
+    const float a = hashToUnit (seed ^ ((juce::uint32) cell * 0x85EBCA6Bu));
+    const float b = hashToUnit (seed ^ ((juce::uint32) (cell + 1) * 0x85EBCA6Bu));
+    return a + (b - a) * fr;
+}
+
+float ChainEngine::effectiveChance (const Wire& w, const DrumNode& from) const
+{
+    if (from.chanceDrift <= 0.001f)
+        return w.chance;
+    return juce::jlimit (0.02f, 1.0f, w.chance + from.chanceDrift * 0.35f * driftValue (from, 2));
+}
+
+const Wire* ChainEngine::findWire (const juce::String& id) const
+{
+    if (id.isEmpty()) return nullptr;
+    for (auto& w : patch.wires)
+        if (w.id == id) return &w;
+    return nullptr;
+}
+
+void ChainEngine::triggerNodeSound (const DrumNode& node, const Hit& hit, int stepIndex, int sampleOffset,
+                                    juce::MidiBuffer& midiOut)
+{
+    float vel = hit.velocity;
+    if (node.velocityDrift > 0.001f)
+        vel *= 1.0f + node.velocityDrift * 0.45f * driftValue (node, 1);
+    vel = juce::jlimit (0.0f, 1.0f, vel);
+
     VoiceTrigger trig;
     trig.kind = node.kind;
-    trig.velocity = velocity;
-    trig.pitchSemis = node.pitch;
+    trig.pitchSemis = node.pitch + hit.pitchOffset + node.pitchDrift * driftValue (node, 0);
     trig.gain = node.gain;
-    trig.roll = mode;
+    trig.roll = hit.mode;
     trig.tone = node.tone;
     trig.env = node.env;
     trig.fx = node.fx;
@@ -157,86 +219,118 @@ void ChainEngine::triggerNodeSound (const DrumNode& node, float velocity, RollMo
             trig.sampleRate = it->second.sampleRate;
         }
     }
+
+    if (hit.ghost)
+    {
+        vel *= juce::jlimit (0.05f, 1.0f, node.ghostLevel);
+        trig.env.decayMs *= 0.7f;
+        trig.env.gateMs *= 0.7f;
+    }
+    trig.velocity = vel;
+
+    applyLocks (trig, node.stepLocks[(size_t) (stepIndex % lockSteps)]);
+    if (auto* w = findWire (hit.wireId))
+        applyLocks (trig, w->locks);
+
+    trig.startDelay = sampleOffset;
+    if (hit.flam)
+    {
+        auto grace = trig;
+        grace.velocity = vel * 0.45f;
+        grace.roll = RollMode::none;
+        synth.trigger (grace);
+        trig.startDelay += (int) (sr * juce::jlimit (5.0f, 80.0f, node.flamMs) * 0.001);
+    }
     synth.trigger (trig);
+
+    const int note = midiNoteFor (node.kind);
+    midiOut.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) juce::jlimit (1, 127, (int) (vel * 127))),
+                      sampleOffset);
+    midiOut.addEvent (juce::MidiMessage::noteOff (10, note), sampleOffset + 64);
 }
 
-void ChainEngine::fireNode (const juce::String& nodeId, float velocity, int stepIndex,
-                            juce::MidiBuffer& midiOut, int sampleOffset)
+void ChainEngine::fireNode (const Pulse& pulse, int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset)
 {
-    auto* node = findNode (nodeId);
+    auto* node = findNode (pulse.nodeId);
     if (node == nullptr || dropoutSamplesLeft > 0)
         return;
 
-    RollMode mode = RollMode::none;
+    Hit hit;
+    hit.wireId = pulse.wireId;
     if (node->rollMode != RollMode::none && rng.nextFloat() < node->rollChance)
-        mode = node->rollMode;
+        hit.mode = node->rollMode;
     if (settings.chaos > 0.4f && rng.nextFloat() < settings.chaos * 0.2f)
-        mode = (RollMode) rng.nextInt ({ 1, 6 });
+        hit.mode = (RollMode) rng.nextInt ({ 1, 6 });
 
-    float vel = velocity * (0.75f + 0.25f * rng.nextFloat());
+    float vel = pulse.velocity * (0.75f + 0.25f * rng.nextFloat());
     if (settings.chaos > 0.0f)
         vel *= (1.0f - settings.chaos * 0.35f * rng.nextFloat());
+    hit.velocity = vel;
 
-    float pitch = node->pitch;
     if (settings.chaos > 0.5f && rng.nextFloat() < settings.chaos * 0.15f)
-        pitch += rng.nextFloat() * 4.0f - 2.0f;
+        hit.pitchOffset = rng.nextFloat() * 4.0f - 2.0f;
 
-    DrumNode playNode = *node;
-    playNode.pitch = pitch;
-    triggerNodeSound (playNode, vel, mode);
+    hit.ghost = rng.nextFloat() < node->ghostChance;
+    hit.flam = rng.nextFloat() < node->flamChance;
 
-    midiOut.addEvent (juce::MidiMessage::noteOn (10, midiNoteFor (node->kind),
-                                                 (juce::uint8) juce::jlimit (1, 127, (int) (vel * 127))),
-                      sampleOffset);
-    midiOut.addEvent (juce::MidiMessage::noteOff (10, midiNoteFor (node->kind)), sampleOffset + 64);
+    triggerNodeSound (*node, hit, stepIndex, sampleOffset, midiOut);
 
-    recentFires.add (nodeId);
+    recentFires.add (pulse.nodeId);
     node->flashing = true;
 
     if (settings.locked && recordingLock)
     {
-        lockedPattern.push_back ({ nodeId, stepIndex % 64, vel, mode });
+        FireEvent ev;
+        ev.nodeId = pulse.nodeId;
+        ev.wireId = pulse.wireId;
+        ev.step = stepIndex % 64;
+        ev.velocity = vel;
+        ev.rollMode = hit.mode;
+        ev.ghost = hit.ghost;
+        ev.flam = hit.flam;
+        lockedPattern.push_back (ev);
         if ((int) lockedPattern.size() > 128)
             recordingLock = false;
     }
 
-    std::vector<Wire*> outs;
+    std::vector<std::pair<Wire*, float>> outs;
     float total = 0.0f;
     for (auto& w : patch.wires)
     {
-        if (w.from == nodeId && w.chance > 0.001f)
+        if (w.from == pulse.nodeId && w.chance > 0.001f)
         {
-            outs.push_back (&w);
-            total += w.chance;
+            const float c = effectiveChance (w, *node);
+            outs.push_back ({ &w, c });
+            total += c;
         }
     }
     if (outs.empty())
         return;
 
-    Wire* chosen = nullptr;
+    std::pair<Wire*, float> chosen { nullptr, 0.0f };
     if (settings.chaos > 0.0f && rng.nextFloat() < settings.chaos * 0.45f)
         chosen = outs[(size_t) rng.nextInt ((int) outs.size())];
     else
     {
         float r = rng.nextFloat() * total;
-        for (auto* w : outs)
+        for (auto& o : outs)
         {
-            r -= w->chance;
-            if (r <= 0.0f) { chosen = w; break; }
+            r -= o.second;
+            if (r <= 0.0f) { chosen = o; break; }
         }
-        if (chosen == nullptr) chosen = outs.back();
+        if (chosen.first == nullptr) chosen = outs.back();
     }
 
-    const float fireProb = juce::jlimit (0.05f, 1.0f, chosen->chance + (1.0f - chosen->chance) * settings.chaos * 0.3f);
+    const float fireProb = juce::jlimit (0.05f, 1.0f, chosen.second + (1.0f - chosen.second) * settings.chaos * 0.3f);
     if (rng.nextFloat() > fireProb)
         return;
 
-    int delay = juce::jmax (1, chosen->delay);
+    int delay = juce::jmax (1, chosen.first->delay);
     if (halfTime) delay *= 2;
     if (settings.chaos > 0.6f && rng.nextFloat() < 0.2f)
         delay += rng.nextInt (3);
 
-    pending.push_back ({ chosen->to, stepIndex + delay, vel * 0.95f });
+    pending.push_back ({ chosen.first->to, stepIndex + delay, vel * 0.95f, chosen.first->id });
 }
 
 void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset)
@@ -264,11 +358,14 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
             {
                 if (auto* n = findNode (ev.nodeId))
                 {
-                    triggerNodeSound (*n, ev.velocity, ev.rollMode);
+                    Hit hit;
+                    hit.velocity = ev.velocity;
+                    hit.mode = ev.rollMode;
+                    hit.ghost = ev.ghost;
+                    hit.flam = ev.flam;
+                    hit.wireId = ev.wireId;
+                    triggerNodeSound (*n, hit, stepIndex, sampleOffset, midiOut);
                     recentFires.add (ev.nodeId);
-                    midiOut.addEvent (juce::MidiMessage::noteOn (10, midiNoteFor (n->kind),
-                                                                (juce::uint8) juce::jlimit (1, 127, (int) (ev.velocity * 127))),
-                                      sampleOffset);
                 }
             }
         }
@@ -285,23 +382,11 @@ void ChainEngine::advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sam
         auto p = pending.front();
         pending.pop_front();
         if (p.step <= stepIndex)
-            fireNode (p.nodeId, p.velocity, stepIndex, midiOut, sampleOffset);
+            fireNode (p, stepIndex, midiOut, sampleOffset);
         else
             keep.push_back (p);
     }
     pending.swap (keep);
-
-    if (pending.empty())
-    {
-        for (auto& n : patch.nodes)
-        {
-            if (n.seedEvery > 0)
-            {
-                pending.push_back ({ n.id, stepIndex + n.seedEvery, 0.9f });
-                break;
-            }
-        }
-    }
 }
 
 void ChainEngine::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiOut)
@@ -335,9 +420,13 @@ void ChainEngine::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& m
         int processed = 0;
         while (processed < numSamples)
         {
-            double stepLen = samplesPerSixteenth;
-            if ((globalStep % 2) == 1)
-                stepLen *= (1.0 + settings.swing * 0.5);
+            // Swing lengthens the on-beat step and shortens the off-beat by the same amount,
+            // so pairs keep their total length and tempo stays put. 0 -> 50 %, 1 -> 75 %.
+            const double ratio = 0.5 + 0.25 * (double) juce::jlimit (0.0f, 1.0f, settings.swing);
+            // The wait before step N is the length of step N - 1.
+            const int previous = globalStep - 1;
+            const bool onBeat = previous >= 0 && ((settings.swingGrid == 1 ? previous / 2 : previous) % 2) == 0;
+            double stepLen = samplesPerSixteenth * 2.0 * (onBeat ? ratio : (1.0 - ratio));
 
             const double remain = stepLen - sampleCounter;
             const int chunk = (int) std::min<double> (remain, (double) (numSamples - processed));
@@ -394,11 +483,20 @@ juce::String ChainEngine::addNode (DrumKind kind, float x, float y)
     n.seedEvery = patch.nodes.empty() ? 16 : 0;
     n.rollChance = 0.12f;
     n.rollMode = RollMode::burst;
-    if (kind == DrumKind::sample)
+    if (kind == DrumKind::sample || kind == DrumKind::sub)
     {
         n.rollChance = 0.0f;
         n.rollMode = RollMode::none;
     }
+    if (kind == DrumKind::ghostSnare)
+    {
+        n.ghostChance = 0.65f;
+        n.gain = 0.6f;
+        n.rollMode = RollMode::roll;
+        n.rollChance = 0.1f;
+    }
+    if (kind == DrumKind::sub)
+        n.gain = 0.75f;
     patch.nodes.push_back (n);
     return n.id;
 }
@@ -521,6 +619,14 @@ void ChainEngine::randomizePattern()
         n.tone.color = 0.2f + rng.nextFloat() * 0.7f;
         if (n.seedEvery > 0)
             n.seedEvery = (rng.nextBool() ? 8 : 16);
+
+        const bool dynamicKind = n.kind == DrumKind::snare || n.kind == DrumKind::ghostSnare
+                              || n.kind == DrumKind::hat || n.kind == DrumKind::rim || n.kind == DrumKind::clap;
+        if (dynamicKind)
+        {
+            n.ghostChance = juce::jlimit (0.0f, 0.9f, (n.kind == DrumKind::ghostSnare ? 0.5f : 0.0f) + rng.nextFloat() * 0.35f);
+            n.flamChance = n.kind == DrumKind::hat ? 0.0f : rng.nextFloat() * 0.2f;
+        }
     }
     settings.chaos = juce::jlimit (0.1f, 0.7f, settings.chaos + (rng.nextFloat() - 0.5f) * 0.25f);
     lockedPattern.clear();

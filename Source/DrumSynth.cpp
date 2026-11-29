@@ -140,6 +140,7 @@ void DrumSynth::startVoice (const VoiceTrigger& trig)
     v.fx = trig.fx;
     v.velocity = juce::jlimit (0.0f, 1.0f, trig.velocity);
     v.gain = trig.gain;
+    v.delayLeft = juce::jmax (0, trig.startDelay);
 
     const float rate = juce::jmax (0.05f, tapeRate.load());
     v.pitchRatio = std::pow (2.0f, trig.pitchSemis / 12.0f) * rate;
@@ -168,11 +169,14 @@ void DrumSynth::startVoice (const VoiceTrigger& trig)
         case DrumKind::rim:     base = 800.0f; break;
         case DrumKind::crash:   base = 5000.0f; break;
         case DrumKind::perc:    base = 440.0f; break;
+        case DrumKind::ghostSnare: base = 220.0f; break;
+        case DrumKind::sub:     base = 48.0f; break;
         case DrumKind::sample:
         case DrumKind::count:
         default:                break;
     }
-    v.freq = base * v.pitchRatio * toneScale;
+    // Sub keeps its pitch put; tone shapes its harmonics instead.
+    v.freq = base * v.pitchRatio * (trig.kind == DrumKind::sub ? 1.0f : toneScale);
 
     if (v.fx.filterType != FilterType::off)
         v.filter.setup (sr, v.fx.cutoffHz, v.fx.resonance);
@@ -276,6 +280,22 @@ float DrumSynth::renderSynthSource (Voice& v, float t, float pitchMul)
             v.phase += f / fs;
             return std::sin (v.phase * twoPi + index * std::sin (v.phase2 * twoPi));
         }
+        case DrumKind::sub:
+        {
+            const float drop = 1.0f + color * 0.8f * std::exp (-t * 22.0f);
+            v.phase += f * drop / fs;
+            const float shape = 1.0f + v.tone.tone * 3.0f;
+            const float body = std::tanh (std::sin (v.phase * twoPi) * shape) / std::tanh (shape);
+            return (body + noise() * snap * 0.25f * std::exp (-t * 350.0f)) * 0.6f;
+        }
+        case DrumKind::ghostSnare:
+        {
+            // Brushy and soft: smoothed noise with only a hint of drum body.
+            v.hpz += (noise() - v.hpz) * (0.12f + color * 0.5f);
+            v.phase += f / fs;
+            const float body = std::sin (v.phase * twoPi) * std::exp (-t * 60.0f) * v.tone.tone * 0.35f;
+            return (v.hpz * juce::jmap (snap, 0.6f, 1.3f) + body) * 0.8f;
+        }
         case DrumKind::sample:
         case DrumKind::count:
         default:
@@ -300,6 +320,12 @@ void DrumSynth::renderVoice (Voice& v, int n)
 
     for (int i = 0; i < n; ++i)
     {
+        if (v.delayLeft > 0)
+        {
+            --v.delayLeft;
+            continue;
+        }
+
         if (v.subHit + 1 < v.maxSubs && v.age >= v.subInterval)
         {
             ++v.subHit;

@@ -53,11 +53,26 @@ private:
         juce::String nodeId;
         int step = 0;
         float velocity = 1.0f;
+        juce::String wireId; // connection the pulse travelled along (empty for seeds)
+    };
+
+    struct Hit
+    {
+        float velocity = 1.0f;
+        RollMode mode = RollMode::none;
+        bool ghost = false;
+        bool flam = false;
+        float pitchOffset = 0.0f;
+        juce::String wireId;
     };
 
     void advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
-    void fireNode (const juce::String& nodeId, float velocity, int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
-    void triggerNodeSound (const DrumNode& node, float velocity, RollMode mode);
+    void fireNode (const Pulse& pulse, int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
+    void triggerNodeSound (const DrumNode& node, const Hit& hit, int stepIndex, int sampleOffset, juce::MidiBuffer& midiOut);
+    /** Smooth value-noise in -1..1 that wanders at the node's drift rate. */
+    float driftValue (const DrumNode& node, int channel) const;
+    float effectiveChance (const Wire& w, const DrumNode& from) const;
+    const Wire* findWire (const juce::String& id) const;
     DrumNode* findNode (const juce::String& id);
     const DrumNode* findNode (const juce::String& id) const;
     int midiNoteFor (DrumKind k) const;

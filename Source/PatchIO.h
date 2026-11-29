@@ -4,15 +4,38 @@
 
 namespace PatchIO
 {
+inline void writeLocks (juce::XmlElement& e, const LockSet& l)
+{
+    e.setAttribute ("delayOn", l.delayOn);   e.setAttribute ("delaySend", l.delaySend);
+    e.setAttribute ("reverbOn", l.reverbOn); e.setAttribute ("reverbSend", l.reverbSend);
+    e.setAttribute ("filterOn", l.filterOn); e.setAttribute ("cutoff", l.cutoffHz);
+    e.setAttribute ("pitchOn", l.pitchOn);   e.setAttribute ("pitch", l.pitchSemis);
+    e.setAttribute ("decayOn", l.decayOn);   e.setAttribute ("decayScale", l.decayScale);
+    e.setAttribute ("levelOn", l.levelOn);   e.setAttribute ("level", l.level);
+}
+
+inline LockSet readLocks (const juce::XmlElement& e)
+{
+    LockSet l;
+    l.delayOn = e.getBoolAttribute ("delayOn");   l.delaySend = (float) e.getDoubleAttribute ("delaySend", l.delaySend);
+    l.reverbOn = e.getBoolAttribute ("reverbOn"); l.reverbSend = (float) e.getDoubleAttribute ("reverbSend", l.reverbSend);
+    l.filterOn = e.getBoolAttribute ("filterOn"); l.cutoffHz = (float) e.getDoubleAttribute ("cutoff", l.cutoffHz);
+    l.pitchOn = e.getBoolAttribute ("pitchOn");   l.pitchSemis = (float) e.getDoubleAttribute ("pitch", l.pitchSemis);
+    l.decayOn = e.getBoolAttribute ("decayOn");   l.decayScale = (float) e.getDoubleAttribute ("decayScale", l.decayScale);
+    l.levelOn = e.getBoolAttribute ("levelOn");   l.level = (float) e.getDoubleAttribute ("level", l.level);
+    return l;
+}
+
 inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
 {
     auto xml = std::make_unique<juce::XmlElement> ("ChainReaction");
-    xml->setAttribute ("version", 2);
+    xml->setAttribute ("version", 3);
     xml->setAttribute ("name", patch.name);
     xml->setAttribute ("bpm", patch.settings.bpm);
     xml->setAttribute ("chaos", patch.settings.chaos);
     xml->setAttribute ("damage", patch.settings.damage);
     xml->setAttribute ("swing", patch.settings.swing);
+    xml->setAttribute ("swingGrid", patch.settings.swingGrid);
     xml->setAttribute ("locked", patch.settings.locked);
     xml->setAttribute ("dropout", patch.settings.fx.dropout);
     xml->setAttribute ("tapeStop", patch.settings.fx.tapeStop);
@@ -75,6 +98,24 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         e->setAttribute ("useSample", n.useSample);
         e->setAttribute ("sampleStart", n.sampleStart);
         e->setAttribute ("sampleReverse", n.sampleReverse);
+
+        e->setAttribute ("ghostChance", n.ghostChance);
+        e->setAttribute ("ghostLevel", n.ghostLevel);
+        e->setAttribute ("flamChance", n.flamChance);
+        e->setAttribute ("flamMs", n.flamMs);
+        e->setAttribute ("pitchDrift", n.pitchDrift);
+        e->setAttribute ("velocityDrift", n.velocityDrift);
+        e->setAttribute ("chanceDrift", n.chanceDrift);
+        e->setAttribute ("driftRate", n.driftRate);
+
+        for (int step = 0; step < lockSteps; ++step)
+        {
+            if (! n.stepLocks[(size_t) step].any())
+                continue;
+            auto* lx = e->createNewChildElement ("StepLock");
+            lx->setAttribute ("step", step);
+            writeLocks (*lx, n.stepLocks[(size_t) step]);
+        }
     }
 
     auto* wiresXml = xml->createNewChildElement ("Wires");
@@ -86,6 +127,8 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         e->setAttribute ("to", w.to);
         e->setAttribute ("chance", w.chance);
         e->setAttribute ("delay", w.delay);
+        if (w.locks.any())
+            writeLocks (*e->createNewChildElement ("Locks"), w.locks);
     }
     return xml;
 }
@@ -106,6 +149,7 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
     patch.settings.chaos = f (xml, "chaos", 0.25);
     patch.settings.damage = f (xml, "damage", 0.15);
     patch.settings.swing = f (xml, "swing", 0.0);
+    patch.settings.swingGrid = juce::jlimit (0, 1, xml.getIntAttribute ("swingGrid", 0));
     patch.settings.locked = xml.getBoolAttribute ("locked", false);
     patch.settings.fx.dropout = f (xml, "dropout", 0.05);
     patch.settings.fx.tapeStop = f (xml, "tapeStop", 0.02);
@@ -177,6 +221,22 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
             n.useSample = e->getBoolAttribute ("useSample", false);
             n.sampleStart = f (*e, "sampleStart", 0.0);
             n.sampleReverse = e->getBoolAttribute ("sampleReverse", false);
+
+            n.ghostChance = f (*e, "ghostChance", 0.0);
+            n.ghostLevel = f (*e, "ghostLevel", 0.35);
+            n.flamChance = f (*e, "flamChance", 0.0);
+            n.flamMs = f (*e, "flamMs", 22.0);
+            n.pitchDrift = f (*e, "pitchDrift", 0.0);
+            n.velocityDrift = f (*e, "velocityDrift", 0.0);
+            n.chanceDrift = f (*e, "chanceDrift", 0.0);
+            n.driftRate = f (*e, "driftRate", 0.3);
+
+            for (auto* lx : e->getChildWithTagNameIterator ("StepLock"))
+            {
+                const int step = lx->getIntAttribute ("step", -1);
+                if (juce::isPositiveAndBelow (step, lockSteps))
+                    n.stepLocks[(size_t) step] = readLocks (*lx);
+            }
             patch.nodes.push_back (n);
         }
     }
@@ -191,6 +251,8 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
             w.to = e->getStringAttribute ("to");
             w.chance = f (*e, "chance", 0.7);
             w.delay = e->getIntAttribute ("delay", 1);
+            if (auto* lx = e->getChildByName ("Locks"))
+                w.locks = readLocks (*lx);
             patch.wires.push_back (w);
         }
     }

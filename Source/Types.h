@@ -19,6 +19,8 @@ enum class DrumKind
     perc,
     crash,
     sample,
+    sub,
+    ghostSnare,
     count
 };
 
@@ -54,6 +56,8 @@ inline const char* drumKindName (DrumKind k)
         case DrumKind::perc:    return "PERC";
         case DrumKind::crash:   return "CRASH";
         case DrumKind::sample:  return "SAMPLE";
+        case DrumKind::sub:     return "SUB";
+        case DrumKind::ghostSnare: return "GHOST SN";
         case DrumKind::count:
         default:                return "?";
     }
@@ -110,6 +114,8 @@ inline Envelope defaultEnvelopeFor (DrumKind k)
         case DrumKind::crash:   e = { 1.0f, 0.0f, 1300.0f, 0.0f, 0.0f, 200.0f, 0.4f, 0.0f, 30.0f }; break;
         case DrumKind::perc:    e = { 0.3f, 0.0f, 150.0f, 0.0f, 0.0f, 25.0f, 0.65f, 0.0f, 30.0f }; break;
         case DrumKind::sample:  e = { 1.0f, 0.0f, 50.0f, 1.0f, 4000.0f, 60.0f, 0.3f, 0.0f, 30.0f }; break;
+        case DrumKind::sub:     e = { 2.0f, 30.0f, 900.0f, 0.0f, 0.0f, 150.0f, 0.35f, 0.0f, 30.0f }; break;
+        case DrumKind::ghostSnare: e = { 0.5f, 0.0f, 110.0f, 0.0f, 0.0f, 25.0f, 0.6f, 0.0f, 30.0f }; break;
         case DrumKind::count:
         default: break;
     }
@@ -128,6 +134,21 @@ struct ModuleFx
     float delaySend = 0.0f;
     float reverbSend = 0.0f;
 };
+
+/** Values a single hit can override. Each value only applies when its flag is on. */
+struct LockSet
+{
+    bool delayOn = false;   float delaySend = 0.6f;
+    bool reverbOn = false;  float reverbSend = 0.6f;
+    bool filterOn = false;  float cutoffHz = 1200.0f;
+    bool pitchOn = false;   float pitchSemis = 0.0f;   // added to module pitch
+    bool decayOn = false;   float decayScale = 1.0f;   // multiplies decay, gate, release
+    bool levelOn = false;   float level = 1.0f;        // multiplies module gain
+
+    bool any() const { return delayOn || reverbOn || filterOn || pitchOn || decayOn || levelOn; }
+};
+
+constexpr int lockSteps = 16;
 
 struct DrumNode
 {
@@ -149,6 +170,18 @@ struct DrumNode
     bool useSample = false;
     float sampleStart = 0.0f; // 0 .. 0.95 of the file
     bool sampleReverse = false;
+
+    float ghostChance = 0.0f;  // odds a hit plays as a soft ghost note
+    float ghostLevel = 0.35f;  // ghost velocity relative to a normal hit
+    float flamChance = 0.0f;   // odds of a grace hit just before the main hit
+    float flamMs = 22.0f;
+
+    float pitchDrift = 0.0f;    // semitones of slow wander
+    float velocityDrift = 0.0f; // 0..1
+    float chanceDrift = 0.0f;   // 0..1, wanders outgoing connection odds
+    float driftRate = 0.3f;     // 0 = over 8 bars .. 1 = every beat
+
+    std::array<LockSet, lockSteps> stepLocks {};
     bool flashing = false;
 };
 
@@ -159,6 +192,7 @@ struct Wire
     juce::String to;
     float chance = 0.7f; // 0..1 path weight / probability
     int delay = 1;       // 16ths
+    LockSet locks;       // applied to hits that arrive through this connection
 };
 
 struct FxRates
@@ -201,7 +235,8 @@ struct MachineSettings
     float bpm = 140.0f;
     float chaos = 0.25f;
     float damage = 0.15f;
-    float swing = 0.0f;
+    float swing = 0.0f;     // 0 = straight (50%) .. 1 = 75%
+    int swingGrid = 0;      // 0 = 16ths, 1 = 8ths
     bool locked = false;
     bool running = false;
     FxRates fx;
@@ -211,9 +246,12 @@ struct MachineSettings
 struct FireEvent
 {
     juce::String nodeId;
+    juce::String wireId;
     int step = 0;
     float velocity = 1.0f;
     RollMode rollMode = RollMode::none;
+    bool ghost = false;
+    bool flam = false;
 };
 
 struct Patch

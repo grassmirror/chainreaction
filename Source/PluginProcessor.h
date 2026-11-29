@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ChainEngine.h"
+#include "Presets.h"
 #include <JuceHeader.h>
 
 class ChainReactionAudioProcessor : public juce::AudioProcessor
@@ -24,7 +25,7 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 1.5; }
 
-    int getNumPrograms() override { return 4; }
+    int getNumPrograms() override { return Presets::names().size(); }
     int getCurrentProgram() override { return currentProgram; }
     void setCurrentProgram (int index) override;
     const juce::String getProgramName (int index) override;
