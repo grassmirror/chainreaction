@@ -16,6 +16,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          submodules: recursive
 
       - name: Install Linux deps
         if: runner.os == 'Linux'
@@ -27,8 +29,11 @@ jobs:
             libxinerama-dev libxrandr-dev libxrender-dev \
             libglu1-mesa-dev mesa-common-dev
 
-      - name: Fetch JUCE
-        run: git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git libs/JUCE
+      - name: Ensure JUCE
+        run: |
+          if [ ! -f libs/JUCE/CMakeLists.txt ]; then
+            git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git libs/JUCE
+          fi
 
       - name: Configure
         run: |
