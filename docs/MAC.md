@@ -10,7 +10,18 @@ Grass Lab lives at `~/Vibes/grass-lab`. Put this repo next to it.
 
 On the Mac Studio Terminal (or a Cursor chat already attached to that machine / My Machines worker).
 
-### Fix Origin auth first (if clone says token not accepted)
+### Install Origin CLI (required — Mac Studio may not have it yet)
+
+If `zsh: command not found: origin`, install it **before** auth/clone:
+
+```bash
+curl -fsSL https://downloads.cursor.com/origin/install.sh | sh
+echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc
+source ~/.zshrc
+which origin && origin --version
+```
+
+### Fix Origin auth (if clone says token not accepted)
 
 Stale `CURSOR_AUTH_TOKEN` / Keychain passwords override a good login. Reset, then clone:
 
@@ -19,7 +30,7 @@ Stale `CURSOR_AUTH_TOKEN` / Keychain passwords override a good login. Reset, the
 unset CURSOR_AUTH_TOKEN CURSOR_API_KEY
 
 # Clear stored Origin session + reinstall git helper
-origin auth logout
+origin auth logout 2>/dev/null || true
 origin auth login          # browser → your Cursor account
 origin auth setup-git
 origin auth status         # should show YOUR email, Token: valid
