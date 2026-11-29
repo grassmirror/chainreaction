@@ -24,7 +24,7 @@ if(NOT EXISTS "${CMAKE_SOURCE_DIR}/libs/JUCE/CMakeLists.txt")
         "  git clone --depth 1 --branch 8.0.6 https://github.com/juce-framework/JUCE.git libs/JUCE")
 endif()
 
-add_subdirectory(libs/JUCE)
+add_subdirectory(libs/JUCE EXCLUDE_FROM_ALL)
 
 # Match Grass Lab: VST3 + Standalone (Ableton-ready). AU optional on macOS.
 set(_cr_formats VST3 Standalone)
