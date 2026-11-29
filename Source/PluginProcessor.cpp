@@ -46,9 +46,9 @@ juce::AudioProcessorEditor* ChainReactionAudioProcessor::createEditor()
 
 void ChainReactionAudioProcessor::setCurrentProgram (int index)
 {
-    currentProgram = juce::jlimit (0, 2, index);
     const auto names = Presets::names();
-    engine.setPatch (Presets::byName (names[(size_t) currentProgram]));
+    currentProgram = juce::jlimit (0, names.size() - 1, index);
+    engine.setPatch (Presets::byName (names[currentProgram]));
 }
 
 const juce::String ChainReactionAudioProcessor::getProgramName (int index)

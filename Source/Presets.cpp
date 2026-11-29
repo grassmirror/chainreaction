@@ -123,9 +123,62 @@ Patch Presets::halfTimeGrind()
     return p;
 }
 
+Patch Presets::dubTechnoDrift()
+{
+    Patch p;
+    p.name = "Dub Techno Drift";
+
+    auto kick = node ("kick", DrumKind::kick, 120, 230, 4, 0.0f, RollMode::none);
+    kick.gain = 0.95f;
+    kick.pitch = -2.0f;
+    kick.tone = { 0.78f, 0.22f, 0.2f, 0.25f };
+
+    auto oh = node ("oh", DrumKind::openhat, 340, 130, 0, 0.0f, RollMode::none);
+    oh.gain = 0.55f;
+    oh.tone = { 0.42f, 0.55f, 0.3f, 0.4f };
+
+    auto hat = node ("hat", DrumKind::hat, 340, 330, 0, 0.08f, RollMode::roll);
+    hat.gain = 0.38f;
+    hat.tone = { 0.18f, 0.6f, 0.35f, 0.35f };
+
+    auto rim = node ("rim", DrumKind::rim, 560, 200, 0, 0.06f, RollMode::slowdown);
+    rim.gain = 0.5f;
+    rim.pitch = -3.0f;
+    rim.tone = { 0.55f, 0.4f, 0.25f, 0.3f };
+
+    auto perc = node ("perc", DrumKind::perc, 760, 290, 0, 0.1f, RollMode::slowdown);
+    perc.gain = 0.42f;
+    perc.pitch = -5.0f;
+    perc.tone = { 0.7f, 0.35f, 0.15f, 0.25f };
+
+    auto clap = node ("clap", DrumKind::clap, 560, 400, 0, 0.0f, RollMode::none);
+    clap.gain = 0.4f;
+    clap.tone = { 0.72f, 0.4f, 0.2f, 0.3f };
+
+    p.nodes = { kick, oh, hat, rim, perc, clap };
+    p.wires = {
+        wire ("offbeat", "kick", "oh", 0.92f, 2),
+        wire ("tick", "kick", "hat", 0.45f, 1),
+        wire ("dot", "kick", "rim", 0.3f, 3),
+        wire ("echo1", "rim", "perc", 0.55f, 3),
+        wire ("echo2", "perc", "rim", 0.25f, 3),
+        wire ("space", "oh", "clap", 0.12f, 4),
+    };
+
+    p.settings.bpm = 122.0f;
+    p.settings.chaos = 0.08f;
+    p.settings.damage = 0.05f;
+    p.settings.swing = 0.12f;
+    p.settings.fx.dropout = 0.02f;
+    p.settings.fx.tapeStop = 0.0f;
+    p.settings.fx.reverbThrow = 0.22f;
+    p.settings.fx.halfTime = 0.0f;
+    return p;
+}
+
 juce::StringArray Presets::names()
 {
-    return { "Breakcore Starter", "IDM Lattice", "Half-Time Grind" };
+    return { "Breakcore Starter", "IDM Lattice", "Half-Time Grind", "Dub Techno Drift" };
 }
 
 Patch Presets::byName (const juce::String& name)
@@ -134,5 +187,7 @@ Patch Presets::byName (const juce::String& name)
         return idmLattice();
     if (name == "Half-Time Grind")
         return halfTimeGrind();
+    if (name == "Dub Techno Drift")
+        return dubTechnoDrift();
     return breakcoreStarter();
 }

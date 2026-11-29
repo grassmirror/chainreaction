@@ -24,7 +24,7 @@ public:
     bool isMidiEffect() const override { return false; }
     double getTailLengthSeconds() const override { return 1.5; }
 
-    int getNumPrograms() override { return 3; }
+    int getNumPrograms() override { return 4; }
     int getCurrentProgram() override { return currentProgram; }
     void setCurrentProgram (int index) override;
     const juce::String getProgramName (int index) override;
