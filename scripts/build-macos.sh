@@ -37,32 +37,23 @@ if ! command -v cmake >/dev/null 2>&1; then
   exit 1
 fi
 
-# Prefer full Xcode over Command Line Tools. CLT's MacOSX27.0.sdk currently
-# breaks linking with: tapi error / unknown architecture arm64e.x1
-# (Grass Lab builds that used Xcode.app never hit this.)
-if [[ -z "${DEVELOPER_DIR:-}" && -d /Applications/Xcode.app/Contents/Developer ]]; then
-  export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
-  bold "Using full Xcode: $DEVELOPER_DIR"
-elif [[ "$(xcode-select -p 2>/dev/null)" == *CommandLineTools* ]]; then
-  red "Active toolchain is Command Line Tools only:"
-  echo "  $(xcode-select -p)"
-  echo "  SDK: $(xcrun --show-sdk-path 2>/dev/null || echo unknown)"
-  echo
-  echo "MacOSX27 CLT SDKs often fail JUCE/CMake with a tapi/linker error."
-  echo "Fix (pick one), then re-run this script:"
-  echo
-  echo "  A) Install Xcode from the App Store, open it once, then:"
-  echo "       sudo xcode-select -s /Applications/Xcode.app/Contents/Developer"
-  echo "       sudo xcodebuild -license accept"
-  echo
-  echo "  B) Reinstall CLT:"
-  echo "       sudo rm -rf /Library/Developer/CommandLineTools"
-  echo "       xcode-select --install"
-  echo
-  if [[ ! -d /Applications/Xcode.app/Contents/Developer ]]; then
-    red "Xcode.app not found — install it before building (same as a normal Ableton plugin toolchain)."
-    exit 1
+# Respect the active developer dir (CLT or Xcode). Do NOT auto-switch to
+# Xcode.app — that forces a license prompt and breaks CLT-only workflows
+# (Grass Lab style). Override with: DEVELOPER_DIR=... ./scripts/build-macos.sh
+if [[ -z "${DEVELOPER_DIR:-}" ]]; then
+  DEV_DIR="$(xcode-select -p 2>/dev/null || true)"
+  if [[ -n "$DEV_DIR" ]]; then
+    export DEVELOPER_DIR="$DEV_DIR"
   fi
+fi
+bold "Using developer dir: ${DEVELOPER_DIR:-"(default)"}"
+if ! xcrun --show-sdk-path >/dev/null 2>&1; then
+  red "Apple SDK not usable yet."
+  echo "If you see a license error, run:"
+  echo "  sudo xcodebuild -license accept"
+  echo "Or select CLT explicitly:"
+  echo "  sudo xcode-select -s /Library/Developer/CommandLineTools"
+  exit 1
 fi
 
 # Default to the machine's native arch (arm64 on Mac Studio) — Grass Lab style.
