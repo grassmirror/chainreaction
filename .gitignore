@@ -1,0 +1,30 @@
+# Build
+build/
+cmake-build-*/
+out/
+*.o
+*.a
+*.so
+*.dylib
+*.dll
+*.exe
+
+# JUCE (fetched locally / by CMake)
+libs/JUCE/
+JUCE/
+
+# IDE
+.idea/
+.vscode/
+*.xcworkspace
+*.xcodeproj
+DerivedData/
+.DS_Store
+
+# Plugin artefacts copied beside the binary
+*_artefacts/
+
+# OS / misc
+*.user
+*.log
+node_modules/
