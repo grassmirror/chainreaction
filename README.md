@@ -10,6 +10,8 @@ Built with [JUCE 8](https://juce.com) so it runs as:
 
 This is an original implementation of that *chain-reaction* idea — not a binary reverse-engineer of the commercial plug-in.
 
+What’s shipped over time: **[CHANGELOG.md](CHANGELOG.md)**. Palette ideas: **[docs/PALETTE-ROADMAP.md](docs/PALETTE-ROADMAP.md)**.
+
 ## Features
 
 - Node graph: drag drum boxes, Shift-drag to wire them

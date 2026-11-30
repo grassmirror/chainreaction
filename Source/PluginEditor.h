@@ -1,8 +1,23 @@
 #pragma once
 
 #include "ChainLookAndFeel.h"
+#include "LockEditor.h"
+#include "MixerComponent.h"
+#include "ModMatrixComponent.h"
 #include "PatchGraphComponent.h"
 #include "PluginProcessor.h"
+#include "SampleWaveform.h"
+#include "SequencerComponent.h"
+#include "ToneShapeView.h"
+
+enum class EditorView
+{
+    reaction = 0,
+    sequencer,
+    neural,
+    mixer,
+    modMatrix
+};
 
 class LabeledSlider : public juce::Component
 {
@@ -59,31 +74,6 @@ private:
     Envelope env;
 };
 
-/** Six lockable values; each row is a switch plus the value it forces. */
-class LockEditor : public juce::Component
-{
-public:
-    LockEditor();
-
-    void setLocks (const LockSet& l);
-    LockSet getLocks() const;
-    void resized() override;
-
-    std::function<void()> onChange;
-
-    static constexpr int rowHeight = 30;
-    static constexpr int numRows = 6;
-
-private:
-    struct Row
-    {
-        juce::ToggleButton toggle;
-        juce::Slider slider;
-    };
-    std::array<Row, numRows> rows;
-    void refreshEnablement();
-};
-
 /** 16 cells, one per 16th in the bar. Cells with locks are lit; click to edit. */
 class StepStrip : public juce::Component
 {
@@ -125,19 +115,31 @@ private:
     void applyStepLockFromUi();
     void refreshStepStrip (const DrumNode& n);
     void loadSampleIntoSelected();
+    void refreshSampleWaveform (const DrumNode& node);
     void saveUserPreset();
     void loadUserPreset();
     void styleCombo (juce::ComboBox& box);
     void styleButton (juce::TextButton& button, juce::Colour accent);
+    void setEditorView (EditorView view, bool pushPlaybackMode);
+    void updateViewVisibility();
+    void showRandomizeMenu();
+    void showPaletteMenu();
+    void applyRandomize (const RandomizeOptions& options);
 
     juce::Rectangle<int> inspectorBounds() const;
     juce::Rectangle<int> bottomBounds() const;
+    juce::Rectangle<int> bodyBounds() const;
 
     // Declared first so it outlives every child that uses it.
     juce::SharedResourcePointer<ChainLookAndFeel> lookAndFeel;
 
     ChainReactionAudioProcessor& proc;
     PatchGraphComponent graph;
+    SequencerComponent sequencer;
+    MixerComponent mixer;
+    ModMatrixComponent modMatrix;
+    SegmentedTabs viewTabs { { "Reaction", "Sequencer", "Neural", "Mixer", "Mod" } };
+    EditorView editorView = EditorView::reaction;
 
     juce::Label brandLabel, subtitleLabel;
     juce::Label sectionMachine;
@@ -146,6 +148,7 @@ private:
     juce::TextButton playButton { "Play" };
     juce::TextButton lockButton { "Lock" };
     juce::TextButton randomizeButton { "Randomize" };
+    juce::TextButton paletteButton { "Palette" };
     juce::TextButton saveButton { "Save" };
     juce::TextButton loadButton { "Load" };
     juce::TextButton deleteButton { "Delete" };
@@ -158,6 +161,18 @@ private:
     LabeledSlider swingSlider { "Swing" };
     LabeledCombo swingGridCombo { "Swing on" };
 
+    // Neural engine (visible in Neural view)
+    juce::Label sectionNeural;
+    LabeledSlider neuralLearnSlider { "Learn rate" };
+    LabeledSlider neuralDecaySlider { "Decay" };
+    LabeledSlider neuralThreshSlider { "Threshold" };
+    LabeledSlider neuralRefractorySlider { "Refractory" };
+    LabeledSlider neuralInhibitSlider { "Inhibition" };
+    LabeledSlider neuralDensitySlider { "Density" };
+    LabeledSlider neuralExploreSlider { "Explore" };
+    LabeledSlider neuralMetricSlider { "Metric feel" };
+    juce::TextButton resetNeuralButton { "Reset memory" };
+
     // Global: tabbed effects
     SegmentedTabs globalTabs { { "Chaos FX", "Delay", "Reverb", "Master" } };
     LabeledSlider dropoutSlider { "Dropout odds" };
@@ -167,6 +182,7 @@ private:
     LabeledCombo delayTimeCombo { "Delay time" };
     LabeledSlider delayFeedbackSlider { "Feedback" };
     LabeledSlider delayToneSlider { "Tone" };
+    LabeledSlider delayDubSlider { "Dub character" };
     LabeledSlider delayMixSlider { "Return level" };
     LabeledSlider reverbSizeSlider { "Size" };
     LabeledSlider reverbDampSlider { "Damping" };
@@ -189,7 +205,12 @@ private:
     LabeledSlider toneSlider { "Tone" };
     LabeledSlider snapSlider { "Snap" };
     LabeledSlider colorSlider { "Color" };
-    LabeledSlider sampleStartSlider { "Sample start" };
+    ToneShapeView toneShape;
+    SampleWaveform sampleWave;
+    LabeledSlider sampleStartSlider { "Start" };
+    LabeledSlider sampleEndSlider { "End" };
+    LabeledSlider sampleFadeInSlider { "Fade in" };
+    LabeledSlider sampleFadeOutSlider { "Fade out" };
     juce::ToggleButton reverseToggle { "Reverse sample" };
     juce::TextButton loadSampleButton { "Load sample..." };
     juce::TextButton clearSampleButton { "Clear sample" };
@@ -242,6 +263,7 @@ private:
     juce::String inspectNodeId;
     juce::String inspectWireId;
     bool syncing = false;
+    RandomizeOptions randomizeOptions;
     std::unique_ptr<juce::FileChooser> fileChooser;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (ChainReactionAudioProcessorEditor)

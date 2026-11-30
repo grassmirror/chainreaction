@@ -120,7 +120,7 @@ int main (int argc, char** argv)
     {
         // Sample module dropped onto empty space, wired from a seeded kick, with every module FX engaged.
         ChainEngine engine;
-        Patch p = Presets::dubTechnoDrift();
+        Patch p = Presets::byName ("Dub Techno Drift");
         engine.setPatch (p);
         const auto id = engine.addNode (DrumKind::sample, 300.0f, 300.0f);
         if (! engine.loadSampleOntoNode (id, makeTestSample (outDir)))
@@ -278,7 +278,7 @@ int main (int argc, char** argv)
 
     {
         Patch loaded;
-        const auto original = Presets::slowMoSpace();
+        const auto original = Presets::byName ("Slow-Mo Space");
         const bool parsed = PatchIO::fromXml (*PatchIO::toXml (original), loaded);
         auto findNode = [&] (const char* id) -> const DrumNode*
         {

@@ -1,4 +1,5 @@
 #include "PatchGraphComponent.h"
+#include <unordered_map>
 
 namespace
 {
@@ -104,8 +105,15 @@ void PatchGraphComponent::drawWire (juce::Graphics& g, const Wire& w, const Drum
     const auto line = wireLine (*a, *b, twoWay);
     auto c1 = line.getStart();
     auto c2 = line.getEnd();
-    g.setColour (selected ? juce::Colour (0xff3dff9a) : juce::Colour (0xff6b7280));
-    g.drawLine ({ c1, c2 }, selected ? 3.0f : 1.8f);
+    const bool neural = engine.getSettings().mode == PatchMode::neural;
+    const float wt = neural ? w.effectiveNeuralWeight() : w.chance;
+    if (selected)
+        g.setColour (juce::Colour (0xff3dff9a));
+    else if (neural)
+        g.setColour (juce::Colour (0xff6b7280).interpolatedWith (juce::Colour (0xff5ec8ff), wt));
+    else
+        g.setColour (juce::Colour (0xff6b7280));
+    g.drawLine ({ c1, c2 }, selected ? 3.0f : (neural ? juce::jmap (wt, 0.9f, 2.4f) : 1.8f));
 
     auto dir = (c2 - c1);
     const float len = dir.getDistanceFromOrigin();
@@ -128,7 +136,10 @@ void PatchGraphComponent::drawWire (juce::Graphics& g, const Wire& w, const Drum
     const float visible = 1.0f - 2.0f * exitT;
     const juce::Font chipFont (juce::FontOptions (11.0f).withStyle ("Bold"));
     const bool locked = w.locks.any();
-    auto text = juce::String ((int) std::round (w.chance * 100.0f)) + ui ("% · ") + juce::String (w.delay);
+    const float shown = neural ? w.effectiveNeuralWeight() : w.chance;
+    auto text = juce::String ((int) std::round (shown * 100.0f)) + ui ("% · ") + juce::String (w.delay);
+    if (neural)
+        text = ui ("N ") + text;
     if (locked)
         text += ui (" · L");
     const float chipW = juce::GlyphArrangement::getStringWidth (chipFont, text) + 12.0f;
@@ -214,22 +225,39 @@ void PatchGraphComponent::paint (juce::Graphics& g)
             g.drawLine ({ nodeBounds (*a).getCentre(), wireDragPos }, 2.0f);
         }
 
+    const bool neuralMode = engine.getSettings().mode == PatchMode::neural;
+    const auto acts = neuralMode ? engine.getNeuralActivations() : std::unordered_map<std::string, float>{};
+
     for (const auto& n : nodes)
     {
         auto r = nodeBounds (n);
         const bool selected = n.id == selectedNode;
         const bool flash = flashIds.contains (n.id);
         const bool dropHover = draggingFiles && n.id == dropHoverNode;
+        float act = 0.0f;
+        if (neuralMode)
+        {
+            const auto it = acts.find (n.id.toStdString());
+            if (it != acts.end())
+                act = juce::jlimit (0.0f, 1.0f, it->second);
+        }
+
+        if (neuralMode && act > 0.05f && ! flash)
+        {
+            g.setColour (juce::Colour (0xff5ec8ff).withAlpha (0.12f + act * 0.35f));
+            g.fillRoundedRectangle (r.expanded (4.0f + act * 6.0f), 14.0f);
+        }
 
         g.setColour (flash ? juce::Colour (0xff3dff9a)
                            : dropHover ? juce::Colour (0xff2a3a55)
                            : selected ? juce::Colour (0xff1a2233)
-                                      : juce::Colour (0xff141924));
+                                      : juce::Colour (0xff141924).interpolatedWith (juce::Colour (0xff1a2a3a), act));
         g.fillRoundedRectangle (r, 12.0f);
         g.setColour (dropHover ? juce::Colour (0xff5ec8ff)
                                : selected ? juce::Colour (0xff3dff9a)
-                                          : juce::Colour (0xff3a455c));
-        g.drawRoundedRectangle (r, 12.0f, selected || dropHover ? 2.0f : 1.2f);
+                                          : (neuralMode && act > 0.2f ? juce::Colour (0xff5ec8ff).withAlpha (0.45f + act * 0.55f)
+                                                                      : juce::Colour (0xff3a455c)));
+        g.drawRoundedRectangle (r, 12.0f, selected || dropHover || act > 0.35f ? 2.0f : 1.2f);
 
         const bool emptySample = n.kind == DrumKind::sample && ! n.useSample;
         if (n.useSample || n.kind == DrumKind::sample)

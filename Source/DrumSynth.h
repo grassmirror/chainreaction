@@ -2,9 +2,11 @@
 
 #include "Types.h"
 #include <atomic>
+#include <unordered_map>
 
 struct VoiceTrigger
 {
+    juce::String nodeId;
     DrumKind kind = DrumKind::kick;
     float velocity = 1.0f;
     float pitchSemis = 0.0f;
@@ -16,6 +18,9 @@ struct VoiceTrigger
     const juce::AudioBuffer<float>* sample = nullptr;
     double sampleRate = 44100.0;
     float sampleStart = 0.0f;
+    float sampleEnd = 1.0f;
+    float sampleFadeIn = 0.02f;
+    float sampleFadeOut = 0.08f;
     bool sampleReverse = false;
     int startDelay = 0; // samples to wait before sounding (block offset, flam grace)
 };
@@ -38,6 +43,9 @@ public:
 
     float getTapeRate() const { return tapeRate.load(); }
 
+    /** Peak levels 0..1 per node id since last call (decays held peaks). */
+    std::unordered_map<std::string, float> consumeNodePeaks();
+
     /** Envelope level at `ms` after the hit; sets `finished` once fully released. */
     static float envelopeLevel (const Envelope& e, float ms, bool& finished);
 
@@ -53,22 +61,32 @@ private:
     {
         bool active = false;
         bool isSample = false;
+        juce::String nodeId;
         DrumKind kind = DrumKind::kick;
         RollMode roll = RollMode::none;
         DrumTone tone;
         Envelope env;
         ModuleFx fx;
+        float eqLowZ = 0.0f, eqHighZ = 0.0f;
+        float eqLowZR = 0.0f, eqHighZR = 0.0f;
         int age = 0;
         int delayLeft = 0;
         float velocity = 1.0f;
         float gain = 1.0f;
         float phase = 0.0f;
         float phase2 = 0.0f;
+        float phase3 = 0.0f;
         float hpz = 0.0f;
+        float texMorph = 0.5f;   // per-hit: dust ↔ clay ↔ scrape (also chord voicing seed)
+        float texBright = 0.4f;  // per-hit filter openness
+        float texLpZ = 0.0f;     // softener / sting filter state
         float freq = 100.0f;
         float pitchRatio = 1.0f;
         double samplePos = 0.0;
         double sampleStartPos = 0.0;
+        double sampleEndPos = 0.0;
+        double sampleFadeInSamples = 0.0;
+        double sampleFadeOutSamples = 0.0;
         double sampleInc = 1.0;
         bool reverse = false;
         const juce::AudioBuffer<float>* sample = nullptr;
@@ -87,9 +105,11 @@ private:
     void restartSubHit (Voice& v);
     float renderSynthSource (Voice& v, float tSec, float pitchMul);
     void renderVoice (Voice& v, int n);
+    float applyModuleEq (float x, Voice& v, float& lowZ, float& highZ) const;
     float noise() { return rng.nextFloat() * 2.0f - 1.0f; }
     float softClip (float x) const;
     void ensureScratch (int n);
+    void notePeak (const juce::String& nodeId, float level);
 
     double sr = 44100.0;
     std::array<Voice, 32> voices {};
@@ -107,10 +127,15 @@ private:
     int delayWrite = 0;
     float delaySmoothed = 0.0f;
     float dlyLpL = 0.0f, dlyLpR = 0.0f, dlyHpL = 0.0f, dlyHpR = 0.0f;
+    float dlyWowPhase = 0.0f;
+    float dlySpreadL = 0.0f, dlySpreadR = 0.0f;
 
     juce::Reverb reverb;
 
     Svf masterFilter;
     float mfIc1L = 0.0f, mfIc2L = 0.0f, mfIc1R = 0.0f, mfIc2R = 0.0f;
     float glueEnv = 0.0f;
+
+    std::unordered_map<std::string, float> nodePeaks;
+    juce::CriticalSection peakLock;
 };

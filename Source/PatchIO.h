@@ -29,7 +29,7 @@ inline LockSet readLocks (const juce::XmlElement& e)
 inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
 {
     auto xml = std::make_unique<juce::XmlElement> ("ChainReaction");
-    xml->setAttribute ("version", 3);
+    xml->setAttribute ("version", 6);
     xml->setAttribute ("name", patch.name);
     xml->setAttribute ("bpm", patch.settings.bpm);
     xml->setAttribute ("chaos", patch.settings.chaos);
@@ -37,6 +37,20 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
     xml->setAttribute ("swing", patch.settings.swing);
     xml->setAttribute ("swingGrid", patch.settings.swingGrid);
     xml->setAttribute ("locked", patch.settings.locked);
+    xml->setAttribute ("mode", (int) patch.settings.mode);
+
+    {
+        const auto& n = patch.settings.neural;
+        auto* nx = xml->createNewChildElement ("Neural");
+        nx->setAttribute ("learningRate", n.learningRate);
+        nx->setAttribute ("decay", n.decay);
+        nx->setAttribute ("threshold", n.threshold);
+        nx->setAttribute ("refractory", n.refractory);
+        nx->setAttribute ("inhibition", n.inhibition);
+        nx->setAttribute ("density", n.density);
+        nx->setAttribute ("explore", n.explore);
+        nx->setAttribute ("metric", n.metric);
+    }
     xml->setAttribute ("dropout", patch.settings.fx.dropout);
     xml->setAttribute ("tapeStop", patch.settings.fx.tapeStop);
     xml->setAttribute ("reverbThrow", patch.settings.fx.reverbThrow);
@@ -47,6 +61,7 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
     mx->setAttribute ("delayDivision", m.delayDivision);
     mx->setAttribute ("delayFeedback", m.delayFeedback);
     mx->setAttribute ("delayTone", m.delayTone);
+    mx->setAttribute ("delayDub", m.delayDub);
     mx->setAttribute ("delayMix", m.delayMix);
     mx->setAttribute ("reverbSize", m.reverbSize);
     mx->setAttribute ("reverbDamping", m.reverbDamping);
@@ -92,11 +107,19 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         e->setAttribute ("pan", n.fx.pan);
         e->setAttribute ("delaySend", n.fx.delaySend);
         e->setAttribute ("reverbSend", n.fx.reverbSend);
+        e->setAttribute ("eqLow", n.fx.eqLow);
+        e->setAttribute ("eqMid", n.fx.eqMid);
+        e->setAttribute ("eqHigh", n.fx.eqHigh);
+        e->setAttribute ("muted", n.muted);
+        e->setAttribute ("solo", n.solo);
 
         e->setAttribute ("samplePath", n.samplePath);
         e->setAttribute ("sampleName", n.sampleName);
         e->setAttribute ("useSample", n.useSample);
         e->setAttribute ("sampleStart", n.sampleStart);
+        e->setAttribute ("sampleEnd", n.sampleEnd);
+        e->setAttribute ("sampleFadeIn", n.sampleFadeIn);
+        e->setAttribute ("sampleFadeOut", n.sampleFadeOut);
         e->setAttribute ("sampleReverse", n.sampleReverse);
 
         e->setAttribute ("ghostChance", n.ghostChance);
@@ -107,6 +130,7 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         e->setAttribute ("velocityDrift", n.velocityDrift);
         e->setAttribute ("chanceDrift", n.chanceDrift);
         e->setAttribute ("driftRate", n.driftRate);
+        e->setAttribute ("seqLength", n.seqLength);
 
         for (int step = 0; step < lockSteps; ++step)
         {
@@ -115,6 +139,19 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
             auto* lx = e->createNewChildElement ("StepLock");
             lx->setAttribute ("step", step);
             writeLocks (*lx, n.stepLocks[(size_t) step]);
+        }
+
+        for (int step = 0; step < lockSteps; ++step)
+        {
+            const auto& s = n.seqSteps[(size_t) step];
+            if (! s.active() && s.chance >= 0.999f && ! s.locks.any())
+                continue;
+            auto* sx = e->createNewChildElement ("SeqStep");
+            sx->setAttribute ("step", step);
+            sx->setAttribute ("velocity", s.velocity);
+            sx->setAttribute ("chance", s.chance);
+            if (s.locks.any())
+                writeLocks (*sx->createNewChildElement ("Locks"), s.locks);
         }
     }
 
@@ -127,8 +164,37 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         e->setAttribute ("to", w.to);
         e->setAttribute ("chance", w.chance);
         e->setAttribute ("delay", w.delay);
+        if (w.neuralWeight >= 0.0f)
+            e->setAttribute ("neuralWeight", w.neuralWeight);
         if (w.locks.any())
             writeLocks (*e->createNewChildElement ("Locks"), w.locks);
+    }
+
+    auto* lfosXml = xml->createNewChildElement ("Lfos");
+    for (int i = 0; i < numLfos; ++i)
+    {
+        const auto& l = patch.lfos[(size_t) i];
+        auto* e = lfosXml->createNewChildElement ("Lfo");
+        e->setAttribute ("index", i);
+        e->setAttribute ("enabled", l.enabled);
+        e->setAttribute ("shape", (int) l.shape);
+        e->setAttribute ("sync", l.sync);
+        e->setAttribute ("rateHz", l.rateHz);
+        e->setAttribute ("syncDivision", l.syncDivision);
+        e->setAttribute ("phase", l.phaseOffset);
+        e->setAttribute ("bipolar", l.bipolar);
+    }
+
+    auto* routesXml = xml->createNewChildElement ("ModRoutes");
+    for (const auto& r : patch.modRoutes)
+    {
+        auto* e = routesXml->createNewChildElement ("Route");
+        e->setAttribute ("enabled", r.enabled);
+        e->setAttribute ("source", r.source);
+        e->setAttribute ("target", (int) r.target);
+        e->setAttribute ("nodeId", r.nodeId);
+        e->setAttribute ("wireId", r.wireId);
+        e->setAttribute ("amount", r.amount);
     }
     return xml;
 }
@@ -151,6 +217,21 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
     patch.settings.swing = f (xml, "swing", 0.0);
     patch.settings.swingGrid = juce::jlimit (0, 1, xml.getIntAttribute ("swingGrid", 0));
     patch.settings.locked = xml.getBoolAttribute ("locked", false);
+    patch.settings.mode = (PatchMode) juce::jlimit (0, 2, xml.getIntAttribute ("mode", (int) PatchMode::reaction));
+
+    if (auto* nx = xml.getChildByName ("Neural"))
+    {
+        auto& n = patch.settings.neural;
+        const NeuralSettings d;
+        n.learningRate = f (*nx, "learningRate", d.learningRate);
+        n.decay = f (*nx, "decay", d.decay);
+        n.threshold = f (*nx, "threshold", d.threshold);
+        n.refractory = f (*nx, "refractory", d.refractory);
+        n.inhibition = f (*nx, "inhibition", d.inhibition);
+        n.density = f (*nx, "density", d.density);
+        n.explore = f (*nx, "explore", d.explore);
+        n.metric = f (*nx, "metric", d.metric);
+    }
     patch.settings.fx.dropout = f (xml, "dropout", 0.05);
     patch.settings.fx.tapeStop = f (xml, "tapeStop", 0.02);
     patch.settings.fx.reverbThrow = f (xml, "reverbThrow", 0.04);
@@ -164,6 +245,7 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
                                         mx->getIntAttribute ("delayDivision", d.delayDivision));
         m.delayFeedback = f (*mx, "delayFeedback", d.delayFeedback);
         m.delayTone = f (*mx, "delayTone", d.delayTone);
+        m.delayDub = f (*mx, "delayDub", d.delayDub);
         m.delayMix = f (*mx, "delayMix", d.delayMix);
         m.reverbSize = f (*mx, "reverbSize", d.reverbSize);
         m.reverbDamping = f (*mx, "reverbDamping", d.reverbDamping);
@@ -215,12 +297,22 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
             n.fx.pan = f (*e, "pan", 0.0);
             n.fx.delaySend = f (*e, "delaySend", 0.0);
             n.fx.reverbSend = f (*e, "reverbSend", 0.0);
+            n.fx.eqLow = f (*e, "eqLow", 0.0);
+            n.fx.eqMid = f (*e, "eqMid", 0.0);
+            n.fx.eqHigh = f (*e, "eqHigh", 0.0);
+            n.muted = e->getBoolAttribute ("muted", false);
+            n.solo = e->getBoolAttribute ("solo", false);
 
             n.samplePath = e->getStringAttribute ("samplePath");
             n.sampleName = e->getStringAttribute ("sampleName");
             n.useSample = e->getBoolAttribute ("useSample", false);
             n.sampleStart = f (*e, "sampleStart", 0.0);
+            n.sampleEnd = f (*e, "sampleEnd", 1.0);
+            n.sampleFadeIn = f (*e, "sampleFadeIn", 0.02);
+            n.sampleFadeOut = f (*e, "sampleFadeOut", 0.08);
             n.sampleReverse = e->getBoolAttribute ("sampleReverse", false);
+            if (n.sampleEnd <= n.sampleStart + 0.002f)
+                n.sampleEnd = juce::jmin (1.0f, n.sampleStart + 0.002f);
 
             n.ghostChance = f (*e, "ghostChance", 0.0);
             n.ghostLevel = f (*e, "ghostLevel", 0.35);
@@ -230,12 +322,25 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
             n.velocityDrift = f (*e, "velocityDrift", 0.0);
             n.chanceDrift = f (*e, "chanceDrift", 0.0);
             n.driftRate = f (*e, "driftRate", 0.3);
+            n.seqLength = juce::jlimit (1, lockSteps, e->getIntAttribute ("seqLength", lockSteps));
 
             for (auto* lx : e->getChildWithTagNameIterator ("StepLock"))
             {
                 const int step = lx->getIntAttribute ("step", -1);
                 if (juce::isPositiveAndBelow (step, lockSteps))
                     n.stepLocks[(size_t) step] = readLocks (*lx);
+            }
+
+            for (auto* sx : e->getChildWithTagNameIterator ("SeqStep"))
+            {
+                const int step = sx->getIntAttribute ("step", -1);
+                if (! juce::isPositiveAndBelow (step, lockSteps))
+                    continue;
+                auto& s = n.seqSteps[(size_t) step];
+                s.velocity = f (*sx, "velocity", 0.0);
+                s.chance = f (*sx, "chance", 1.0);
+                if (auto* lx = sx->getChildByName ("Locks"))
+                    s.locks = readLocks (*lx);
             }
             patch.nodes.push_back (n);
         }
@@ -251,9 +356,43 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
             w.to = e->getStringAttribute ("to");
             w.chance = f (*e, "chance", 0.7);
             w.delay = e->getIntAttribute ("delay", 1);
+            w.neuralWeight = e->hasAttribute ("neuralWeight") ? f (*e, "neuralWeight", -1.0) : -1.0f;
             if (auto* lx = e->getChildByName ("Locks"))
                 w.locks = readLocks (*lx);
             patch.wires.push_back (w);
+        }
+    }
+
+    if (auto* lfosXml = xml.getChildByName ("Lfos"))
+    {
+        for (auto* e : lfosXml->getChildWithTagNameIterator ("Lfo"))
+        {
+            const int index = e->getIntAttribute ("index", -1);
+            if (! juce::isPositiveAndBelow (index, numLfos))
+                continue;
+            auto& l = patch.lfos[(size_t) index];
+            l.enabled = e->getBoolAttribute ("enabled", true);
+            l.shape = (LfoShape) juce::jlimit (0, (int) LfoShape::count - 1, e->getIntAttribute ("shape", 0));
+            l.sync = e->getBoolAttribute ("sync", true);
+            l.rateHz = f (*e, "rateHz", 0.5);
+            l.syncDivision = juce::jlimit (0, (int) lfoSyncSteps().size() - 1, e->getIntAttribute ("syncDivision", 4));
+            l.phaseOffset = f (*e, "phase", 0.0);
+            l.bipolar = e->getBoolAttribute ("bipolar", true);
+        }
+    }
+
+    if (auto* routesXml = xml.getChildByName ("ModRoutes"))
+    {
+        for (auto* e : routesXml->getChildWithTagNameIterator ("Route"))
+        {
+            ModRoute r;
+            r.enabled = e->getBoolAttribute ("enabled", true);
+            r.source = juce::jlimit (0, numLfos - 1, e->getIntAttribute ("source", 0));
+            r.target = (ModTarget) juce::jlimit (0, (int) ModTarget::count - 1, e->getIntAttribute ("target", 0));
+            r.nodeId = e->getStringAttribute ("nodeId");
+            r.wireId = e->getStringAttribute ("wireId");
+            r.amount = f (*e, "amount", 0.5);
+            patch.modRoutes.push_back (r);
         }
     }
     return true;

@@ -27,6 +27,7 @@ public:
 
     std::vector<DrumNode> getNodes() const;
     std::vector<Wire> getWires() const;
+    int getGlobalStep() const;
     void updateNodePosition (const juce::String& id, float x, float y);
     void updateNode (const DrumNode& node);
     void updateWire (const Wire& wire);
@@ -36,11 +37,31 @@ public:
     void removeWire (const juce::String& id);
     juce::StringArray consumeFlashes();
 
+    std::array<Lfo, numLfos> getLfos() const;
+    void setLfos (const std::array<Lfo, numLfos>& lfos);
+    std::vector<ModRoute> getModRoutes() const;
+    void setModRoutes (const std::vector<ModRoute>& routes);
+    /** Current LFO outputs in -1..1 (bipolar) or 0..1 (unipolar), for meters / UI. */
+    std::array<float, numLfos> getLfoLevels() const;
+
+    /** Per-node neural activation 0..1 for graph glow (empty if not in neural mode). */
+    std::unordered_map<std::string, float> getNeuralActivations() const;
+    void resetNeuralState();
+
+    /** Live peak meters 0..~1 per node for the mixer. */
+    std::unordered_map<std::string, float> getNodeMeters();
+
     bool loadSampleOntoNode (const juce::String& nodeId, const juce::File& file);
     void clearSampleOnNode (const juce::String& nodeId);
+    /** Downsampled absolute peaks for waveform UI (empty / zeros if no sample). */
+    std::vector<float> getSamplePeaks (const juce::String& nodeId, int numBins) const;
+    double getSampleLengthSeconds (const juce::String& nodeId) const;
 
-    /** Randomize wire chances/delays and light node variation — keeps graph topology. */
-    void randomizePattern();
+    /** Randomize selected groups — keeps graph topology / module count. */
+    void randomizePattern (const RandomizeOptions& options = {});
+
+    /** Apply a sound/FX/master palette pack — keeps graph, steps, samples, mode. */
+    bool applyPalette (const juce::String& name);
 
     bool savePatchToFile (const juce::File& file) const;
     bool loadPatchFromFile (const juce::File& file);
@@ -64,14 +85,36 @@ private:
         bool flam = false;
         float pitchOffset = 0.0f;
         juce::String wireId;
+        bool fromSequencer = false;
+        int seqStepIndex = 0;
     };
 
     void advanceStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
+    void advanceSequencerStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
+    void advanceNeuralStep (int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
     void fireNode (const Pulse& pulse, int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset);
+    void fireNeuralNode (const juce::String& nodeId, float velocity, const juce::String& wireId,
+                         int stepIndex, juce::MidiBuffer& midiOut, int sampleOffset,
+                         bool applyInhibition = true);
+    void neuralInhibitOthers (const juce::String& exceptId);
+    void ensureNeuralWeights();
+    int neuralRefractorySteps (const DrumNode& node) const;
+    float neuralMetricBias (const DrumNode& node, int stepIndex) const;
+    int neuralMaxFires() const;
+    bool neuralIsRefractory (const juce::String& nodeId, int stepIndex) const;
     void triggerNodeSound (const DrumNode& node, const Hit& hit, int stepIndex, int sampleOffset, juce::MidiBuffer& midiOut);
+    void recordLockEvent (const juce::String& nodeId, const Hit& hit, int stepIndex, float velocity);
     /** Smooth value-noise in -1..1 that wanders at the node's drift rate. */
     float driftValue (const DrumNode& node, int channel) const;
     float effectiveChance (const Wire& w, const DrumNode& from) const;
+    void advanceLfos (int numSamples);
+    float lfoOutput (int index) const;
+    float modDepth (ModTarget target, const juce::String& nodeId = {}, const juce::String& wireId = {}) const;
+    static float modulate01 (float base, float depth);
+    static float modulateMs (float base, float depth);
+    static float modulateHz (float base, float depth);
+    MachineSettings modulatedSettings() const;
+    void applyNodeModulation (VoiceTrigger& trig, const DrumNode& node) const;
     const Wire* findWire (const juce::String& id) const;
     DrumNode* findNode (const juce::String& id);
     const DrumNode* findNode (const juce::String& id) const;
@@ -108,6 +151,14 @@ private:
 
     juce::AudioFormatManager formatManager;
     std::unordered_map<std::string, SampleData> samples;
+
+    std::array<float, numLfos> lfoPhase {};
+    std::array<float, numLfos> lfoHeld {};
+    mutable std::array<float, numLfos> lfoLevels {};
+
+    std::unordered_map<std::string, float> neuralAct;
+    std::unordered_map<std::string, int> neuralRefractoryUntil;
+    int neuralSilence = 0;
 
     bool decodeSample (const juce::File& file, SampleData& out);
 };
