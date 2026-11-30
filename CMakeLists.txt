@@ -64,6 +64,13 @@ target_sources(ChainReaction
         Source/DrumSynth.cpp
         Source/PatchGraphComponent.cpp
         Source/Presets.cpp
+        Source/Palettes.cpp
+        Source/LockEditor.cpp
+        Source/SequencerComponent.cpp
+        Source/ModMatrixComponent.cpp
+        Source/SampleWaveform.cpp
+        Source/ToneShapeView.cpp
+        Source/MixerComponent.cpp
 )
 
 target_include_directories(ChainReaction

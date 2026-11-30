@@ -6,7 +6,7 @@
 ChainReactionAudioProcessor::ChainReactionAudioProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true))
 {
-    engine.setPatch (Presets::breakcoreStarter());
+    engine.setPatch (Presets::byName ("Dub Techno Drift"));
 }
 
 void ChainReactionAudioProcessor::prepareToPlay (double sampleRate, int samplesPerBlock)

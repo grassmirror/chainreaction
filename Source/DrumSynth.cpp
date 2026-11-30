@@ -105,6 +105,8 @@ void DrumSynth::reset()
     delayWrite = 0;
     delaySmoothed = 0.0f;
     dlyLpL = dlyLpR = dlyHpL = dlyHpR = 0.0f;
+    dlyWowPhase = 0.0f;
+    dlySpreadL = dlySpreadR = 0.0f;
     mfIc1L = mfIc2L = mfIc1R = mfIc2R = 0.0f;
     glueEnv = 0.0f;
     reverb.reset();
@@ -133,6 +135,7 @@ void DrumSynth::startVoice (const VoiceTrigger& trig)
     auto& v = *slot;
     v = Voice{};
     v.active = true;
+    v.nodeId = trig.nodeId;
     v.kind = trig.kind;
     v.roll = trig.roll;
     v.tone = trig.tone;
@@ -152,9 +155,28 @@ void DrumSynth::startVoice (const VoiceTrigger& trig)
         v.sample = trig.sample;
         v.reverse = trig.sampleReverse;
         v.sampleInc = (double) v.pitchRatio * trig.sampleRate / sr;
-        const double len = (double) trig.sample->getNumSamples();
-        const double start = juce::jlimit (0.0, 0.95, (double) trig.sampleStart) * len;
-        v.sampleStartPos = v.reverse ? (len - 2.0 - start) : start;
+        const double len = (double) juce::jmax (2, trig.sample->getNumSamples());
+        float startN = juce::jlimit (0.0f, 0.99f, trig.sampleStart);
+        float endN = juce::jlimit (0.01f, 1.0f, trig.sampleEnd);
+        if (endN <= startN + 0.002f)
+            endN = juce::jmin (1.0f, startN + 0.002f);
+        const double a = startN * (len - 1.0);
+        const double b = endN * (len - 1.0);
+        const double region = juce::jmax (2.0, b - a);
+        const float fadeInN = juce::jlimit (0.0f, 0.49f, trig.sampleFadeIn);
+        const float fadeOutN = juce::jlimit (0.0f, 0.49f, trig.sampleFadeOut);
+        v.sampleFadeInSamples = region * (double) fadeInN;
+        v.sampleFadeOutSamples = region * (double) fadeOutN;
+        if (v.reverse)
+        {
+            v.sampleStartPos = b;
+            v.sampleEndPos = a;
+        }
+        else
+        {
+            v.sampleStartPos = a;
+            v.sampleEndPos = b;
+        }
     }
 
     float base = 440.0f;
@@ -171,6 +193,9 @@ void DrumSynth::startVoice (const VoiceTrigger& trig)
         case DrumKind::perc:    base = 440.0f; break;
         case DrumKind::ghostSnare: base = 220.0f; break;
         case DrumKind::sub:     base = 48.0f; break;
+        case DrumKind::blip:    base = 980.0f; break;
+        case DrumKind::texture: base = 160.0f; break;
+        case DrumKind::chord:   base = 110.0f; break;
         case DrumKind::sample:
         case DrumKind::count:
         default:                break;
@@ -180,6 +205,33 @@ void DrumSynth::startVoice (const VoiceTrigger& trig)
 
     if (v.fx.filterType != FilterType::off)
         v.filter.setup (sr, v.fx.cutoffHz, v.fx.resonance);
+
+    if (trig.kind == DrumKind::texture)
+    {
+        // Per-hit fingerprint so repeated fires don't feel identical.
+        v.texMorph = juce::jlimit (0.0f, 1.0f, 0.15f + rng.nextFloat() * 0.7f
+                                   + (trig.velocity - 0.5f) * 0.25f);
+        v.texBright = juce::jlimit (0.12f, 0.75f,
+                                    trig.tone.color * 0.45f + trig.tone.tone * 0.2f + rng.nextFloat() * 0.35f);
+        v.texLpZ = 0.0f;
+        v.freq *= (0.75f + v.texMorph * 0.55f + rng.nextFloat() * 0.2f);
+    }
+    if (trig.kind == DrumKind::chord)
+    {
+        // 0 = open fifth, ~0.5 = minor, ~1 = minor add9 / denser hang.
+        v.texMorph = juce::jlimit (0.0f, 1.0f, trig.tone.tone * 0.55f + trig.tone.color * 0.45f);
+        v.texBright = juce::jlimit (0.15f, 0.9f, trig.tone.color);
+        v.texLpZ = 0.0f;
+        v.phase3 = 0.0f;
+        v.freq *= (0.85f + rng.nextFloat() * 0.08f);
+        if (v.fx.filterType == FilterType::off)
+        {
+            v.fx.filterType = FilterType::bandpass;
+            v.fx.cutoffHz = 900.0f + v.texBright * 1400.0f;
+            v.fx.resonance = 0.35f + trig.tone.snap * 0.25f;
+            v.filter.setup (sr, v.fx.cutoffHz, v.fx.resonance);
+        }
+    }
 
     const float angle = (juce::jlimit (-1.0f, 1.0f, v.fx.pan) + 1.0f) * juce::MathConstants<float>::pi * 0.25f;
     v.panL = std::cos (angle) * juce::MathConstants<float>::sqrt2;
@@ -206,7 +258,9 @@ void DrumSynth::restartSubHit (Voice& v)
     v.envDone = false;
     v.phase = 0.0f;
     v.phase2 = 0.0f;
+    v.phase3 = 0.0f;
     v.hpz = 0.0f;
+    v.texLpZ = 0.0f;
     v.samplePos = v.sampleStartPos;
 }
 
@@ -296,6 +350,85 @@ float DrumSynth::renderSynthSource (Voice& v, float t, float pitchMul)
             const float body = std::sin (v.phase * twoPi) * std::exp (-t * 60.0f) * v.tone.tone * 0.35f;
             return (v.hpz * juce::jmap (snap, 0.6f, 1.3f) + body) * 0.8f;
         }
+        case DrumKind::blip:
+        {
+            // K Wata–adjacent technical pling: chirped FM body, octave ping, click transient.
+            const float chirp = std::exp (-t * (48.0f + color * 90.0f));
+            const float fNow = f * (1.0f + (0.55f + color * 0.9f) * chirp);
+            v.phase += fNow / fs;
+            v.phase2 += fNow * (2.0f + color * 2.5f) / fs;
+
+            const float modIndex = (0.8f + snap * 2.2f + color * 1.8f) * std::exp (-t * 65.0f);
+            const float carrier = std::sin (v.phase * twoPi + modIndex * std::sin (v.phase2 * twoPi));
+            const float octave = std::sin (v.phase * twoPi * 2.0f) * color * 0.4f * std::exp (-t * 85.0f);
+            const float fifth = std::sin (v.phase * twoPi * 1.5f) * (1.0f - color) * 0.22f * std::exp (-t * 95.0f);
+
+            const float clickEnv = std::exp (-t * (200.0f + snap * 280.0f));
+            v.hpz += (noise() - v.hpz) * (0.5f + color * 0.35f);
+            const float tick = ((noise() > 0.0f ? 1.0f : -1.0f) * 0.55f * snap + v.hpz) * clickEnv;
+
+            return (carrier * 0.58f + octave + fifth + tick * juce::jmap (snap, 0.45f, 1.15f)) * 0.85f;
+        }
+        case DrumKind::texture:
+        {
+            // Organic wash: soft filtered dust, clay body, rare crackle — morphs per hit.
+            const float morph = v.texMorph;
+            const float bright = v.texBright;
+            const float raw = noise();
+
+            // Dual one-pole: dark bed + gentler mid band (never raw white).
+            const float lpAmt = 0.035f + bright * 0.14f + color * 0.08f;
+            v.texLpZ += (raw - v.texLpZ) * lpAmt;
+            v.hpz += (v.texLpZ - v.hpz) * (0.06f + (1.0f - bright) * 0.22f);
+            const float soft = v.hpz;
+            const float mid = (v.texLpZ - v.hpz) * 1.6f;
+
+            const float crackThresh = 0.978f - snap * 0.06f;
+            const float crackle = (std::abs (raw) > crackThresh ? soft : 0.0f)
+                               * snap * 0.28f * std::exp (-t * (14.0f + (1.0f - color) * 22.0f));
+
+            const float flutter = 1.0f + 0.035f * std::sin (t * (0.55f + morph * 1.8f + color) * twoPi);
+            v.phase += f * (0.22f + morph * 0.4f) * flutter / fs;
+            v.phase2 += f * (0.5f + v.tone.tone * 0.55f) * flutter / fs;
+            const float body = std::tanh (std::sin (v.phase * twoPi) * 1.35f) * (0.22f + morph * 0.38f)
+                             + std::sin (v.phase2 * twoPi) * v.tone.tone * 0.16f * (1.0f - morph * 0.35f);
+
+            const float air = soft * (1.0f - morph * 0.5f) * juce::jmap (color, 0.18f, 0.55f);
+            const float scrape = mid * morph * juce::jmap (bright, 0.2f, 0.55f) * std::exp (-t * (2.8f + morph * 2.0f));
+            const float grain = mid * (1.0f - morph) * snap * 0.22f * std::exp (-t * 8.0f);
+
+            return (body * 0.5f + air * 0.55f + scrape * 0.38f + grain + crackle) * 0.52f;
+        }
+        case DrumKind::chord:
+        {
+            // Dub sting: stacked partials, soft fold, closing filter hang.
+            const float morph = v.texMorph;
+            const float bright = v.texBright;
+            // Voicing: fifth always; minor third fades in with morph; add9 / 7th at the top.
+            const float r5 = 1.5f;
+            const float r3 = std::pow (2.0f, 3.0f / 12.0f);
+            const float r9 = std::pow (2.0f, 14.0f / 12.0f);
+            const float thirdAmt = juce::jlimit (0.0f, 1.0f, (morph - 0.12f) * 1.4f);
+            const float ninthAmt = juce::jlimit (0.0f, 1.0f, (morph - 0.45f) * 1.6f);
+
+            v.phase += f / fs;
+            v.phase2 += f * r5 / fs;
+            v.phase3 += f * (thirdAmt > 0.01f ? r3 : r9) / fs;
+
+            const float root = std::sin (v.phase * twoPi);
+            const float fifth = std::sin (v.phase2 * twoPi) * (0.55f + v.tone.tone * 0.35f);
+            const float colorTone = std::sin (v.phase3 * twoPi) * (thirdAmt * 0.55f + ninthAmt * 0.4f);
+            float body = root * 0.55f + fifth * 0.45f + colorTone;
+            body = std::tanh (body * (1.15f + snap * 0.55f));
+
+            // Closing lowpass = the classic sting fog.
+            const float open = std::exp (-t * (0.55f + (1.0f - bright) * 1.8f + (1.0f - morph) * 0.4f));
+            const float lpAmt = 0.012f + open * (0.05f + bright * 0.12f);
+            v.texLpZ += (body - v.texLpZ) * lpAmt;
+
+            const float tick = noise() * snap * 0.22f * std::exp (-t * (70.0f + snap * 80.0f));
+            return (v.texLpZ * 0.72f + tick) * 0.62f;
+        }
         case DrumKind::sample:
         case DrumKind::count:
         default:
@@ -358,7 +491,9 @@ void DrumSynth::renderVoice (Voice& v, int n)
         if (v.isSample)
         {
             const int len = v.sample->getNumSamples();
-            if (v.samplePos < 0.0 || v.samplePos >= (double) (len - 1))
+            const bool pastEnd = v.reverse ? (v.samplePos <= v.sampleEndPos)
+                                           : (v.samplePos >= v.sampleEndPos);
+            if (v.samplePos < 0.0 || v.samplePos >= (double) (len - 1) || pastEnd)
             {
                 v.envDone = true;
                 ++v.age;
@@ -370,6 +505,20 @@ void DrumSynth::renderVoice (Voice& v, int n)
             const float* sR = v.sample->getNumChannels() > 1 ? v.sample->getReadPointer (1) : sL;
             l = sL[idx] + (sL[idx + 1] - sL[idx]) * frac;
             r = sR[idx] + (sR[idx + 1] - sR[idx]) * frac;
+
+            // Region fades (independent of the amp envelope).
+            const double traveled = v.reverse ? (v.sampleStartPos - v.samplePos)
+                                              : (v.samplePos - v.sampleStartPos);
+            const double remaining = v.reverse ? (v.samplePos - v.sampleEndPos)
+                                               : (v.sampleEndPos - v.samplePos);
+            float fadeGain = 1.0f;
+            if (v.sampleFadeInSamples > 1.0 && traveled < v.sampleFadeInSamples)
+                fadeGain = (float) (traveled / v.sampleFadeInSamples);
+            if (v.sampleFadeOutSamples > 1.0 && remaining < v.sampleFadeOutSamples)
+                fadeGain = juce::jmin (fadeGain, (float) (remaining / v.sampleFadeOutSamples));
+            fadeGain = juce::jlimit (0.0f, 1.0f, fadeGain);
+            l *= fadeGain;
+            r *= fadeGain;
 
             const float bright = (l - v.hpz) * juce::jmap (v.tone.color, 0.0f, 1.2f);
             v.hpz = l;
@@ -411,9 +560,17 @@ void DrumSynth::renderVoice (Voice& v, int n)
             r = v.filter.process (r, v.ic1R, v.ic2R, fx.filterType);
         }
 
+        if (std::abs (fx.eqLow) > 0.05f || std::abs (fx.eqMid) > 0.05f || std::abs (fx.eqHigh) > 0.05f)
+        {
+            l = applyModuleEq (l, v, v.eqLowZ, v.eqHighZ);
+            r = applyModuleEq (r, v, v.eqLowZR, v.eqHighZR);
+        }
+
         const float amp = env * v.velocity * v.gain * 0.85f;
         l *= amp * v.panL;
         r *= amp * v.panR;
+
+        notePeak (v.nodeId, 0.5f * (std::abs (l) + std::abs (r)));
 
         dL[i] += l;
         dR[i] += r;
@@ -423,6 +580,40 @@ void DrumSynth::renderVoice (Voice& v, int n)
         rR[i] += r * fx.reverbSend;
         ++v.age;
     }
+}
+
+float DrumSynth::applyModuleEq (float x, Voice& v, float& lowZ, float& highZ) const
+{
+    // Low ~220 Hz, high split ~4.5 kHz — mid is the rest.
+    const float lowA = 1.0f - std::exp (-twoPi * 220.0f / (float) sr);
+    const float highA = 1.0f - std::exp (-twoPi * 4500.0f / (float) sr);
+    lowZ += (x - lowZ) * lowA;
+    highZ += (x - highZ) * highA;
+    const float low = lowZ;
+    const float high = x - highZ;
+    const float mid = highZ - lowZ;
+    const float gL = std::pow (10.0f, juce::jlimit (-12.0f, 12.0f, v.fx.eqLow) / 20.0f);
+    const float gM = std::pow (10.0f, juce::jlimit (-12.0f, 12.0f, v.fx.eqMid) / 20.0f);
+    const float gH = std::pow (10.0f, juce::jlimit (-12.0f, 12.0f, v.fx.eqHigh) / 20.0f);
+    return low * gL + mid * gM + high * gH;
+}
+
+void DrumSynth::notePeak (const juce::String& nodeId, float level)
+{
+    if (nodeId.isEmpty() || level < 0.0001f)
+        return;
+    const juce::ScopedLock sl (peakLock);
+    auto& p = nodePeaks[nodeId.toStdString()];
+    p = juce::jmax (p, juce::jlimit (0.0f, 1.5f, level));
+}
+
+std::unordered_map<std::string, float> DrumSynth::consumeNodePeaks()
+{
+    const juce::ScopedLock sl (peakLock);
+    auto out = nodePeaks;
+    for (auto& kv : nodePeaks)
+        kv.second *= 0.72f;
+    return out;
 }
 
 void DrumSynth::process (juce::AudioBuffer<float>& buffer, int startSample, int numSamples)
@@ -452,7 +643,7 @@ void DrumSynth::process (juce::AudioBuffer<float>& buffer, int startSample, int 
         }
     }
 
-    // Ping-pong tempo delay with a darkening, thinning feedback path.
+    // Ping-pong tempo delay: tone = brightness, dub = wow / smear / darker repeats / space.
     const int dLen = (int) delayL.size();
     if (dLen > 4)
     {
@@ -462,22 +653,42 @@ void DrumSynth::process (juce::AudioBuffer<float>& buffer, int startSample, int 
         if (delaySmoothed <= 0.0f)
             delaySmoothed = target;
 
-        const float fb = juce::jlimit (0.0f, 0.95f, master.delayFeedback);
-        const float lpFc = 600.0f * std::pow (25.0f, juce::jlimit (0.0f, 1.0f, master.delayTone));
+        const float dub = juce::jlimit (0.0f, 1.0f, master.delayDub);
+        const float tone = juce::jlimit (0.0f, 1.0f, master.delayTone);
+        // Dub pulls tone darker and feedback a touch higher for hanging repeats.
+        const float toneEff = tone * (1.0f - dub * 0.55f);
+        const float fb = juce::jlimit (0.0f, 0.97f, master.delayFeedback * (1.0f + dub * 0.12f));
+        const float lpFc = 420.0f * std::pow (28.0f, toneEff);
         const float lpA = 1.0f - std::exp (-twoPi * lpFc / (float) sr);
-        const float hpA = 1.0f - std::exp (-twoPi * 120.0f / (float) sr);
+        const float hpFc = 80.0f + (1.0f - dub) * 80.0f;
+        const float hpA = 1.0f - std::exp (-twoPi * hpFc / (float) sr);
         const float mix = master.delayMix;
+        const float wowHz = 0.12f + dub * 0.35f;
+        const float wowDepth = dub * dub * 14.0f; // samples of read modulation
+        const float smear = dub * 0.35f;
+        const float space = 0.18f + dub * 0.35f; // delay → reverb spill
 
         for (int i = 0; i < numSamples; ++i)
         {
             delaySmoothed += (target - delaySmoothed) * 0.0008f;
-            float readPos = (float) delayWrite - delaySmoothed;
+            dlyWowPhase += wowHz / (float) sr;
+            if (dlyWowPhase > 1.0f) dlyWowPhase -= 1.0f;
+            const float wow = std::sin (dlyWowPhase * twoPi) * wowDepth;
+
+            float readPos = (float) delayWrite - delaySmoothed - wow;
             while (readPos < 0.0f) readPos += (float) dLen;
+            while (readPos >= (float) dLen) readPos -= (float) dLen;
             const int i0 = (int) readPos;
             const int i1 = (i0 + 1) % dLen;
             const float fr = readPos - (float) i0;
-            const float outL = delayL[(size_t) i0] + (delayL[(size_t) i1] - delayL[(size_t) i0]) * fr;
-            const float outR = delayR[(size_t) i0] + (delayR[(size_t) i1] - delayR[(size_t) i0]) * fr;
+            float outL = delayL[(size_t) i0] + (delayL[(size_t) i1] - delayL[(size_t) i0]) * fr;
+            float outR = delayR[(size_t) i0] + (delayR[(size_t) i1] - delayR[(size_t) i0]) * fr;
+
+            // Soft smear / diffusion in the feedback path.
+            dlySpreadL += (outL - dlySpreadL) * (0.08f + smear * 0.25f);
+            dlySpreadR += (outR - dlySpreadR) * (0.08f + smear * 0.25f);
+            outL = outL * (1.0f - smear) + dlySpreadL * smear;
+            outR = outR * (1.0f - smear) + dlySpreadR * smear;
 
             dlyLpL += (outL - dlyLpL) * lpA;
             dlyLpR += (outR - dlyLpR) * lpA;
@@ -487,14 +698,16 @@ void DrumSynth::process (juce::AudioBuffer<float>& buffer, int startSample, int 
             const float wetR = dlyLpR - dlyHpR;
 
             const float in = (yL[i] + yR[i]) * 0.5f;
-            delayL[(size_t) delayWrite] = in + wetR * fb;
+            // Cross-feed grows with dub for wider ping-pong fog.
+            const float cross = 0.85f + dub * 0.15f;
+            delayL[(size_t) delayWrite] = in + wetR * fb * cross;
             delayR[(size_t) delayWrite] = wetL * fb;
             delayWrite = (delayWrite + 1) % dLen;
 
             dL[i] += wetL * mix;
             dR[i] += wetR * mix;
-            rL[i] += wetL * 0.2f;
-            rR[i] += wetR * 0.2f;
+            rL[i] += wetL * space;
+            rR[i] += wetR * space;
         }
     }
 

@@ -21,6 +21,9 @@ enum class DrumKind
     sample,
     sub,
     ghostSnare,
+    blip,
+    texture,
+    chord,   // dub techno sting / filtered chord stab
     count
 };
 
@@ -58,6 +61,9 @@ inline const char* drumKindName (DrumKind k)
         case DrumKind::sample:  return "SAMPLE";
         case DrumKind::sub:     return "SUB";
         case DrumKind::ghostSnare: return "GHOST SN";
+        case DrumKind::blip:    return "BLIP";
+        case DrumKind::texture: return "TEXTURE";
+        case DrumKind::chord:   return "STING";
         case DrumKind::count:
         default:                return "?";
     }
@@ -116,6 +122,12 @@ inline Envelope defaultEnvelopeFor (DrumKind k)
         case DrumKind::sample:  e = { 1.0f, 0.0f, 50.0f, 1.0f, 4000.0f, 60.0f, 0.3f, 0.0f, 30.0f }; break;
         case DrumKind::sub:     e = { 2.0f, 30.0f, 900.0f, 0.0f, 0.0f, 150.0f, 0.35f, 0.0f, 30.0f }; break;
         case DrumKind::ghostSnare: e = { 0.5f, 0.0f, 110.0f, 0.0f, 0.0f, 25.0f, 0.6f, 0.0f, 30.0f }; break;
+        // Short technical pling: near-instant attack, chirpy pitch drop, tiny tail.
+        case DrumKind::blip:    e = { 0.0f, 0.0f, 48.0f, 0.0f, 0.0f, 14.0f, 0.85f, 14.0f, 16.0f }; break;
+        // Soft organic wash: short dusty puff, little sustain — variation lives in the synth.
+        case DrumKind::texture: e = { 2.0f, 4.0f, 160.0f, 0.06f, 35.0f, 90.0f, 0.55f, 1.5f, 70.0f }; break;
+        // Dub sting: soft attack, long filtered hang, gentle pitch settle.
+        case DrumKind::chord:   e = { 8.0f, 20.0f, 1100.0f, 0.15f, 120.0f, 900.0f, 0.4f, -3.0f, 400.0f }; break;
         case DrumKind::count:
         default: break;
     }
@@ -133,6 +145,10 @@ struct ModuleFx
     float pan = 0.0f;         // -1 .. 1
     float delaySend = 0.0f;
     float reverbSend = 0.0f;
+    /** Mixer EQ shelves / mid, in dB (−12 .. +12). */
+    float eqLow = 0.0f;
+    float eqMid = 0.0f;
+    float eqHigh = 0.0f;
 };
 
 /** Values a single hit can override. Each value only applies when its flag is on. */
@@ -149,6 +165,206 @@ struct LockSet
 };
 
 constexpr int lockSteps = 16;
+
+/** Patch plays as reaction graph, step sequencer, or neural net — one at a time. */
+enum class PatchMode
+{
+    reaction = 0,
+    sequencer,
+    neural
+};
+
+inline const char* patchModeName (PatchMode m)
+{
+    switch (m)
+    {
+        case PatchMode::reaction:  return "Reaction";
+        case PatchMode::sequencer: return "Sequencer";
+        case PatchMode::neural:    return "Neural";
+        default:                   return "?";
+    }
+}
+
+/** Controls for the Neural engine — sparse enough to groove, alive enough to move. */
+struct NeuralSettings
+{
+    float learningRate = 0.08f; // how fast weights adapt
+    float decay = 0.32f;        // activation fade per 16th
+    float threshold = 0.48f;    // must clear this to fire spontaneously
+    float refractory = 0.35f;   // post-hit silence (maps ~2–8 sixteenths)
+    float inhibition = 0.38f;   // winners gently suppress rivals
+    float density = 0.55f;      // 1–2 voices; higher opens a third
+    float explore = 0.22f;      // noise / curiosity / off-grid sparks
+    float metric = 0.42f;       // favor downbeats for heavy drums
+};
+
+constexpr int numLfos = 4;
+
+enum class LfoShape
+{
+    sine = 0,
+    triangle,
+    saw,
+    square,
+    sampleHold,
+    count
+};
+
+inline const char* lfoShapeName (LfoShape s)
+{
+    switch (s)
+    {
+        case LfoShape::sine:       return "Sine";
+        case LfoShape::triangle:   return "Triangle";
+        case LfoShape::saw:        return "Saw";
+        case LfoShape::square:     return "Square";
+        case LfoShape::sampleHold: return "S&H";
+        case LfoShape::count:
+        default:                   return "?";
+    }
+}
+
+/** Sync period choices for LFOs, in 16th notes. */
+inline const std::array<int, 8>& lfoSyncSteps()
+{
+    static const std::array<int, 8> steps { 1, 2, 4, 8, 16, 32, 64, 128 };
+    return steps;
+}
+
+inline juce::StringArray lfoSyncNames()
+{
+    return { "1/16", "1/8", "1/4", "1/2", "1 bar", "2 bars", "4 bars", "8 bars" };
+}
+
+/** Destinations an LFO can modulate. Node/wire fields require a matching id on the route. */
+enum class ModTarget
+{
+    // Module
+    gain = 0,
+    pitch,
+    decay,
+    attack,
+    hold,
+    sustain,
+    gate,
+    release,
+    rollChance,
+    ghostChance,
+    flamChance,
+    tone,
+    snap,
+    color,
+    cutoff,
+    resonance,
+    drive,
+    crush,
+    pan,
+    delaySend,
+    reverbSend,
+    sampleStart,
+    seqChance,
+    seqVelocity,
+    // Wire
+    wireChance,
+    wireDelay,
+    // Global / machine
+    chaos,
+    swing,
+    damage,
+    masterFilter,
+    delayMix,
+    reverbMix,
+    output,
+    count
+};
+
+inline bool modTargetNeedsNode (ModTarget t)
+{
+    return t < ModTarget::wireChance;
+}
+
+inline bool modTargetNeedsWire (ModTarget t)
+{
+    return t == ModTarget::wireChance || t == ModTarget::wireDelay;
+}
+
+inline bool modTargetIsGlobal (ModTarget t)
+{
+    return t >= ModTarget::chaos;
+}
+
+inline const char* modTargetName (ModTarget t)
+{
+    switch (t)
+    {
+        case ModTarget::gain:         return "Gain";
+        case ModTarget::pitch:        return "Pitch";
+        case ModTarget::decay:        return "Decay";
+        case ModTarget::attack:       return "Attack";
+        case ModTarget::hold:         return "Hold";
+        case ModTarget::sustain:      return "Sustain";
+        case ModTarget::gate:         return "Gate";
+        case ModTarget::release:      return "Release";
+        case ModTarget::rollChance:   return "Roll chance";
+        case ModTarget::ghostChance:  return "Ghost chance";
+        case ModTarget::flamChance:   return "Flam chance";
+        case ModTarget::tone:         return "Tone";
+        case ModTarget::snap:         return "Snap";
+        case ModTarget::color:        return "Color";
+        case ModTarget::cutoff:       return "Cutoff";
+        case ModTarget::resonance:    return "Resonance";
+        case ModTarget::drive:        return "Drive";
+        case ModTarget::crush:        return "Bitcrush";
+        case ModTarget::pan:          return "Pan";
+        case ModTarget::delaySend:    return "Delay send";
+        case ModTarget::reverbSend:   return "Reverb send";
+        case ModTarget::sampleStart:  return "Sample start";
+        case ModTarget::seqChance:    return "Seq chance";
+        case ModTarget::seqVelocity:  return "Seq velocity";
+        case ModTarget::wireChance:   return "Wire chance";
+        case ModTarget::wireDelay:    return "Wire delay";
+        case ModTarget::chaos:        return "Chaos";
+        case ModTarget::swing:        return "Swing";
+        case ModTarget::damage:       return "Drive (master)";
+        case ModTarget::masterFilter: return "Master filter";
+        case ModTarget::delayMix:     return "Delay return";
+        case ModTarget::reverbMix:    return "Reverb return";
+        case ModTarget::output:       return "Output";
+        case ModTarget::count:
+        default:                      return "?";
+    }
+}
+
+struct Lfo
+{
+    bool enabled = true;
+    LfoShape shape = LfoShape::sine;
+    bool sync = true;
+    float rateHz = 0.5f;
+    int syncDivision = 4; // index into lfoSyncSteps()
+    float phaseOffset = 0.0f; // 0..1
+    bool bipolar = true;
+};
+
+struct ModRoute
+{
+    bool enabled = true;
+    int source = 0; // LFO index
+    ModTarget target = ModTarget::decay;
+    juce::String nodeId;
+    juce::String wireId;
+    float amount = 0.5f; // -1..1
+};
+
+/** One cell in a sequencer lane. Velocity 0 = off; chance is trigger probability. */
+struct SeqStep
+{
+    float velocity = 0.0f; // 0 off .. 1 full
+    float chance = 1.0f;   // 0..1
+    LockSet locks;
+
+    bool active() const { return velocity > 0.001f; }
+};
 
 struct DrumNode
 {
@@ -168,7 +384,10 @@ struct DrumNode
     juce::String samplePath;
     juce::String sampleName;
     bool useSample = false;
-    float sampleStart = 0.0f; // 0 .. 0.95 of the file
+    float sampleStart = 0.0f;   // 0..1 file position
+    float sampleEnd = 1.0f;     // 0..1, must stay above start
+    float sampleFadeIn = 0.02f; // 0..0.5 of the trimmed region
+    float sampleFadeOut = 0.08f;
     bool sampleReverse = false;
 
     float ghostChance = 0.0f;  // odds a hit plays as a soft ghost note
@@ -181,7 +400,16 @@ struct DrumNode
     float chanceDrift = 0.0f;   // 0..1, wanders outgoing connection odds
     float driftRate = 0.3f;     // 0 = over 8 bars .. 1 = every beat
 
+    bool muted = false;
+    bool solo = false;
+
+    /** Reaction-mode: lock overrides keyed to the global 16th when a pulse fires. */
     std::array<LockSet, lockSteps> stepLocks {};
+
+    /** Sequencer-mode lane: length 1..16, independent of other lanes. */
+    int seqLength = 16;
+    std::array<SeqStep, lockSteps> seqSteps {};
+
     bool flashing = false;
 };
 
@@ -190,17 +418,25 @@ struct Wire
     juce::String id;
     juce::String from;
     juce::String to;
-    float chance = 0.7f; // 0..1 path weight / probability
+    float chance = 0.7f; // 0..1 path weight / probability (Reaction)
     int delay = 1;       // 16ths
     LockSet locks;       // applied to hits that arrive through this connection
+    /** Neural synapse strength. < 0 means “mirror chance” until first learn/init. */
+    float neuralWeight = -1.0f;
+
+    float effectiveNeuralWeight() const
+    {
+        return neuralWeight >= 0.0f ? juce::jlimit (0.0f, 1.0f, neuralWeight)
+                                    : juce::jlimit (0.0f, 1.0f, chance);
+    }
 };
 
 struct FxRates
 {
-    float dropout = 0.05f;
-    float tapeStop = 0.02f;
-    float reverbThrow = 0.04f;
-    float halfTime = 0.03f;
+    float dropout = 0.03f;
+    float tapeStop = 0.01f;
+    float reverbThrow = 0.12f;
+    float halfTime = 0.02f;
 };
 
 /** Delay time choices, in 16th notes. */
@@ -218,29 +454,32 @@ inline juce::StringArray delayDivisionNames()
 struct MasterFx
 {
     int delayDivision = 2;
-    float delayFeedback = 0.45f;
-    float delayTone = 0.5f;
-    float delayMix = 0.8f;
-    float reverbSize = 0.65f;
-    float reverbDamping = 0.45f;
+    float delayFeedback = 0.58f;
+    float delayTone = 0.36f;   // feedback brightness (dark ↔ open)
+    float delayDub = 0.55f;    // dub character: wow, smear, darker repeats, more space
+    float delayMix = 0.82f;
+    float reverbSize = 0.82f;
+    float reverbDamping = 0.58f;
     float reverbWidth = 1.0f;
-    float reverbMix = 0.8f;
-    float filter = 0.0f;   // -1 lowpass .. 0 off .. +1 highpass
-    float glue = 0.2f;
-    float output = 0.8f;
+    float reverbMix = 0.86f;
+    float filter = -0.06f; // slight lowpass warmth (Dub Techno Drift–adjacent)
+    float glue = 0.32f;
+    float output = 0.64f;
 };
 
 struct MachineSettings
 {
-    float bpm = 140.0f;
-    float chaos = 0.25f;
-    float damage = 0.15f;
-    float swing = 0.0f;     // 0 = straight (50%) .. 1 = 75%
+    float bpm = 124.0f;
+    float chaos = 0.12f;
+    float damage = 0.08f;
+    float swing = 0.1f;     // 0 = straight (50%) .. 1 = 75%
     int swingGrid = 0;      // 0 = 16ths, 1 = 8ths
     bool locked = false;
     bool running = false;
+    PatchMode mode = PatchMode::reaction;
     FxRates fx;
     MasterFx master;
+    NeuralSettings neural;
 };
 
 struct FireEvent
@@ -254,10 +493,35 @@ struct FireEvent
     bool flam = false;
 };
 
+/** Which groups Randomize should touch. */
+struct RandomizeOptions
+{
+    bool pattern = true;   // wires / sequencer steps / seeds
+    bool sound = true;     // tone, pitch, gain
+    bool envelope = true;
+    bool moduleFx = true;
+    bool feel = true;      // ghost, flam, drift
+    bool rolls = true;
+    bool machine = true;   // chaos, swing, damage
+    bool master = false;
+    bool lfos = false;
+    bool modRoutes = false;
+
+    static RandomizeOptions everything()
+    {
+        RandomizeOptions o;
+        o.pattern = o.sound = o.envelope = o.moduleFx = o.feel = o.rolls = true;
+        o.machine = o.master = o.lfos = o.modRoutes = true;
+        return o;
+    }
+};
+
 struct Patch
 {
     juce::String name;
     std::vector<DrumNode> nodes;
     std::vector<Wire> wires;
     MachineSettings settings;
+    std::array<Lfo, numLfos> lfos {};
+    std::vector<ModRoute> modRoutes;
 };
