@@ -274,12 +274,12 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     setLookAndFeel (&lookAndFeel.getObject());
 
     brandLabel.setText ("CHAIN REACTION", juce::dontSendNotification);
-    brandLabel.setFont (juce::FontOptions (24.0f).withStyle ("Bold"));
+    brandLabel.setFont (juce::FontOptions (16.0f).withStyle ("Bold"));
     brandLabel.setColour (juce::Label::textColourId, juce::Colour (textMain));
     addAndMakeVisible (brandLabel);
 
     subtitleLabel.setText ("Probabilistic drum graph", juce::dontSendNotification);
-    subtitleLabel.setFont (juce::FontOptions (12.0f));
+    subtitleLabel.setFont (juce::FontOptions (10.0f));
     subtitleLabel.setColour (juce::Label::textColourId, juce::Colour (textMuted));
     addAndMakeVisible (subtitleLabel);
 
@@ -300,13 +300,24 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     addAndMakeVisible (sectionMachine);
 
     inspectorTitle.setText ("Inspector", juce::dontSendNotification);
-    inspectorTitle.setFont (juce::FontOptions (14.0f).withStyle ("Bold"));
+    inspectorTitle.setFont (juce::FontOptions (12.0f).withStyle ("Bold"));
     inspectorTitle.setColour (juce::Label::textColourId, juce::Colour (textMain));
     addAndMakeVisible (inspectorTitle);
 
-    inspectorHint.setFont (juce::FontOptions (12.0f));
+    inspectorHint.setFont (juce::FontOptions (11.0f));
     inspectorHint.setColour (juce::Label::textColourId, juce::Colour (textMuted));
     addAndMakeVisible (inspectorHint);
+    auditionButton.setClickingTogglesState (true);
+    auditionButton.setTooltip ("Pulse the selected module while you sculpt it");
+    styleButton (auditionButton, juce::Colour (accentCool));
+    addAndMakeVisible (auditionButton);
+    auditionButton.setVisible (false);
+    auditionButton.onClick = [this]
+    {
+        auditionTick = 0;
+        if (auditionButton.getToggleState() && inspectNodeId.isNotEmpty())
+            proc.getEngine().auditionNode (inspectNodeId);
+    };
 
     styleButton (playButton, juce::Colour (accent));
     styleButton (lockButton, juce::Colour (accentWarm));
@@ -436,6 +447,7 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     };
     setPercent (damageSlider.getSlider());
     setPercent (glueSlider.getSlider());
+    setPercent (tapeGritSlider.getSlider());
     auto& out = outputSlider.getSlider();
     out.setRange (0.0, 1.0, 0.01);
     out.textFromValueFunction = [] (double v)
@@ -448,7 +460,7 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
                      &dropoutSlider, &tapeSlider, &throwSlider, &halfSlider,
                      &delayFeedbackSlider, &delayToneSlider, &delayDubSlider, &delayMixSlider,
                      &reverbSizeSlider, &reverbDampSlider, &reverbWidthSlider, &reverbMixSlider,
-                     &masterFilterSlider, &damageSlider, &glueSlider, &outputSlider })
+                     &masterFilterSlider, &damageSlider, &glueSlider, &tapeGritSlider, &outputSlider })
     {
         addChildComponent (*s);
         s->getSlider().onValueChange = [this] { pushSettings(); };
@@ -500,6 +512,9 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     setPercent (toneSlider.getSlider());
     setPercent (snapSlider.getSlider());
     setPercent (colorSlider.getSlider());
+    setPercent (grainSlider.getSlider());
+    setPercent (spraySlider.getSlider());
+    setPercent (freezeSlider.getSlider());
     setPercent (sampleStartSlider.getSlider(), 0.0, 0.99);
     setPercent (sampleEndSlider.getSlider(), 0.01, 1.0);
     setPercent (sampleFadeInSlider.getSlider(), 0.0, 0.49);
@@ -576,6 +591,7 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     }
 
     for (auto* s : { &gainSlider, &pitchSlider, &rollSlider, &seedSlider, &toneSlider, &snapSlider, &colorSlider,
+                     &grainSlider, &spraySlider, &freezeSlider,
                      &sampleStartSlider, &sampleEndSlider, &sampleFadeInSlider, &sampleFadeOutSlider,
                      &attackSlider, &holdSlider, &decaySlider, &sustainSlider, &gateSlider,
                      &releaseSlider, &curveSlider, &pitchEnvSlider, &pitchEnvTimeSlider, &cutoffSlider,
@@ -793,6 +809,7 @@ void ChainReactionAudioProcessorEditor::pushSettings()
     m.reverbMix = (float) reverbMixSlider.getSlider().getValue();
     m.filter = (float) masterFilterSlider.getSlider().getValue();
     m.glue = (float) glueSlider.getSlider().getValue();
+    m.tape = (float) tapeGritSlider.getSlider().getValue();
     m.output = (float) outputSlider.getSlider().getValue();
 
     auto& nn = s.neural;
@@ -836,6 +853,7 @@ void ChainReactionAudioProcessorEditor::syncFromEngine()
     reverbMixSlider.getSlider().setValue (m.reverbMix, n);
     masterFilterSlider.getSlider().setValue (m.filter, n);
     glueSlider.getSlider().setValue (m.glue, n);
+    tapeGritSlider.getSlider().setValue (m.tape, n);
     outputSlider.getSlider().setValue (m.output, n);
 
     lockButton.setToggleState (s.locked, n);
@@ -879,6 +897,8 @@ void ChainReactionAudioProcessorEditor::showPaletteMenu()
 {
     juce::PopupMenu menu;
     const auto names = Palettes::names();
+    menu.addItem (1000, "Randomize palette");
+    menu.addSeparator();
     for (int i = 0; i < names.size(); ++i)
     {
         const auto desc = Palettes::description (names[i]);
@@ -888,11 +908,24 @@ void ChainReactionAudioProcessorEditor::showPaletteMenu()
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&paletteButton),
                         [this, names] (int result)
                         {
-                            if (result <= 0 || result > names.size())
+                            juce::String name;
+                            if (result == 1000)
+                            {
+                                if (names.isEmpty())
+                                    return;
+                                int idx = juce::Random::getSystemRandom().nextInt (names.size());
+                                if (names.size() > 1 && names[idx] == lastPalette)
+                                    idx = (idx + 1) % names.size();
+                                name = names[idx];
+                            }
+                            else if (result > 0 && result <= names.size())
+                                name = names[result - 1];
+                            else
                                 return;
-                            const auto name = names[result - 1];
+
                             if (! proc.getEngine().applyPalette (name))
                                 return;
+                            lastPalette = name;
                             syncFromEngine();
                             refreshInspectorFromEngine();
                             mixer.refresh();
@@ -1069,6 +1102,8 @@ void ChainReactionAudioProcessorEditor::showNodeInspector (const DrumNode& node)
         hint = ui ("Sample module · drop audio on it or click Load sample");
     else if (node.useSample)
         hint = ui ("Sample · ") + node.sampleName;
+    else if (node.kind == DrumKind::texture)
+        hint = ui ("Texture cloud · grain length, spray, freeze");
     inspectorHint.setText (hint, juce::dontSendNotification);
 
     const auto n = juce::dontSendNotification;
@@ -1081,6 +1116,9 @@ void ChainReactionAudioProcessorEditor::showNodeInspector (const DrumNode& node)
     toneSlider.getSlider().setValue (node.tone.tone, n);
     snapSlider.getSlider().setValue (node.tone.snap, n);
     colorSlider.getSlider().setValue (node.tone.color, n);
+    grainSlider.getSlider().setValue (node.cloud.grain, n);
+    spraySlider.getSlider().setValue (node.cloud.spray, n);
+    freezeSlider.getSlider().setValue (node.cloud.freeze, n);
     sampleStartSlider.getSlider().setValue (node.sampleStart, n);
     sampleEndSlider.getSlider().setValue (node.sampleEnd, n);
     sampleFadeInSlider.getSlider().setValue (node.sampleFadeIn, n);
@@ -1192,6 +1230,9 @@ void ChainReactionAudioProcessorEditor::applyNodeFromUi()
         n.tone.tone = (float) toneSlider.getSlider().getValue();
         n.tone.snap = (float) snapSlider.getSlider().getValue();
         n.tone.color = (float) colorSlider.getSlider().getValue();
+        n.cloud.grain = (float) grainSlider.getSlider().getValue();
+        n.cloud.spray = (float) spraySlider.getSlider().getValue();
+        n.cloud.freeze = (float) freezeSlider.getSlider().getValue();
         n.sampleStart = (float) sampleStartSlider.getSlider().getValue();
         n.sampleEnd = (float) sampleEndSlider.getSlider().getValue();
         n.sampleFadeIn = (float) sampleFadeInSlider.getSlider().getValue();
@@ -1386,6 +1427,7 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
     const int tab = moduleTabs.getSelected();
 
     moduleTabs.setVisible (node);
+    auditionButton.setVisible (node);
 
     const bool hasSample = node && [&]()
     {
@@ -1394,8 +1436,16 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
         return false;
     }();
 
+    const bool texture = node && ! hasSample && [&]()
+    {
+        for (const auto& n : proc.getEngine().getNodes())
+            if (n.id == inspectNodeId) return n.kind == DrumKind::texture;
+        return false;
+    }();
+
     const std::vector<juce::Component*> sound { &kindCombo, &rollModeCombo, &gainSlider, &pitchSlider, &rollSlider,
                                                 &seedSlider, &toneSlider, &snapSlider, &colorSlider,
+                                                &grainSlider, &spraySlider, &freezeSlider,
                                                 &toneShape, &sampleWave,
                                                 &sampleStartSlider, &sampleEndSlider, &sampleFadeInSlider, &sampleFadeOutSlider,
                                                 &reverseToggle, &loadSampleButton, &clearSampleButton };
@@ -1414,6 +1464,9 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
     for (auto* c : sound)    c->setVisible (node && tab == 0);
     seedSlider.setVisible (node && tab == 0 && ! seq);
     toneShape.setVisible (node && tab == 0 && ! hasSample);
+    grainSlider.setVisible (texture && tab == 0);
+    spraySlider.setVisible (texture && tab == 0);
+    freezeSlider.setVisible (texture && tab == 0);
     sampleWave.setVisible (node && tab == 0 && hasSample);
     sampleStartSlider.setVisible (node && tab == 0 && hasSample);
     sampleEndSlider.setVisible (node && tab == 0 && hasSample);
@@ -1453,7 +1506,7 @@ void ChainReactionAudioProcessorEditor::updateBottomVisibility()
         c->setVisible (! neural && tab == 1);
     for (auto* c : std::initializer_list<juce::Component*> { &reverbSizeSlider, &reverbDampSlider, &reverbWidthSlider, &reverbMixSlider })
         c->setVisible (! neural && tab == 2);
-    for (auto* c : std::initializer_list<juce::Component*> { &masterFilterSlider, &damageSlider, &glueSlider, &outputSlider })
+    for (auto* c : std::initializer_list<juce::Component*> { &masterFilterSlider, &damageSlider, &glueSlider, &tapeGritSlider, &outputSlider })
         c->setVisible (! neural && tab == 3);
 }
 
@@ -1462,6 +1515,17 @@ void ChainReactionAudioProcessorEditor::timerCallback()
     playButton.setButtonText (proc.getEngine().isPlaying() ? "Stop" : "Play");
     if (editorView == EditorView::neural)
         graph.repaint();
+
+    if (auditionButton.getToggleState() && inspectNodeId.isNotEmpty())
+    {
+        if (++auditionTick >= 6)
+        {
+            auditionTick = 0;
+            proc.getEngine().auditionNode (inspectNodeId);
+        }
+    }
+    else
+        auditionTick = 0;
 }
 
 juce::Rectangle<int> ChainReactionAudioProcessorEditor::bottomBounds() const
@@ -1472,7 +1536,7 @@ juce::Rectangle<int> ChainReactionAudioProcessorEditor::bottomBounds() const
 juce::Rectangle<int> ChainReactionAudioProcessorEditor::inspectorBounds() const
 {
     auto r = getLocalBounds().reduced (14);
-    r.removeFromTop (54);
+    r.removeFromTop (50);
     r.removeFromBottom (bottomHeight + 10);
     return r.removeFromRight (inspectorWidth);
 }
@@ -1480,7 +1544,7 @@ juce::Rectangle<int> ChainReactionAudioProcessorEditor::inspectorBounds() const
 juce::Rectangle<int> ChainReactionAudioProcessorEditor::bodyBounds() const
 {
     auto body = getLocalBounds().reduced (14);
-    body.removeFromTop (54);
+    body.removeFromTop (50);
     body.removeFromBottom (bottomHeight + 10);
     body.removeFromRight (inspectorWidth + 10);
     return body;
@@ -1574,8 +1638,10 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
     };
 
     auto r = area.reduced (16, 14);
-    inspectorTitle.setBounds (r.removeFromTop (20));
-    inspectorHint.setBounds (r.removeFromTop (20));
+    auto titleRow = r.removeFromTop (22);
+    auditionButton.setBounds (titleRow.removeFromRight (52));
+    inspectorTitle.setBounds (titleRow.withTrimmedRight (8));
+    inspectorHint.setBounds (r.removeFromTop (18));
     r.removeFromTop (8);
 
     if (inspectWireId.isNotEmpty())
@@ -1600,8 +1666,9 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
         case 0:
         {
             bool hasSample = false;
+            bool isTexture = false;
             for (const auto& n : proc.getEngine().getNodes())
-                if (n.id == inspectNodeId) { hasSample = n.useSample; break; }
+                if (n.id == inspectNodeId) { hasSample = n.useSample; isTexture = n.kind == DrumKind::texture; break; }
 
             layoutRows (r, { { &kindCombo, &rollModeCombo }, { &gainSlider, &pitchSlider },
                              { &rollSlider, &seedSlider } }, rowH);
@@ -1621,6 +1688,8 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
                 toneShape.setBounds (r.removeFromTop (118));
                 r.removeFromTop (8);
                 layoutRows (r, { { &toneSlider, &snapSlider }, { &colorSlider, nullptr } }, rowH);
+                if (isTexture)
+                    layoutRows (r, { { &grainSlider, &spraySlider }, { &freezeSlider, nullptr } }, rowH);
                 layoutRows (r, { { &loadSampleButton, &clearSampleButton } }, 28);
             }
             break;
@@ -1679,24 +1748,24 @@ void ChainReactionAudioProcessorEditor::resized()
 {
     auto r = getLocalBounds().reduced (14);
 
-    auto top = r.removeFromTop (46);
-    auto brand = top.removeFromLeft (200);
-    brandLabel.setBounds (brand.removeFromTop (28));
+    auto top = r.removeFromTop (42);
+    auto brand = top.removeFromLeft (158);
+    brandLabel.setBounds (brand.removeFromTop (20));
     subtitleLabel.setBounds (brand);
 
-    viewTabs.setBounds (top.removeFromLeft (460).withTrimmedTop (8).withTrimmedBottom (8).withTrimmedLeft (8));
+    viewTabs.setBounds (top.removeFromLeft (318).withTrimmedTop (6).withTrimmedBottom (4).withTrimmedLeft (4));
 
-    auto tools = top.withTrimmedTop (6).withTrimmedBottom (6);
-    auto place = [&] (juce::Component& c, int w) { c.setBounds (tools.removeFromLeft (w).reduced (3, 0)); };
-    place (playButton, 58);
-    place (lockButton, 64);
-    place (randomizeButton, 88);
-    place (paletteButton, 72);
-    place (saveButton, 52);
-    place (loadButton, 52);
-    place (presetBox, 128);
-    place (addKindBox, 110);
-    deleteButton.setBounds (tools.removeFromRight (78).reduced (3, 0));
+    auto tools = top.withTrimmedTop (4).withTrimmedBottom (4);
+    auto place = [&] (juce::Component& c, int w) { c.setBounds (tools.removeFromLeft (w).reduced (2, 0)); };
+    place (playButton, 46);
+    place (lockButton, 48);
+    place (randomizeButton, 78);
+    place (paletteButton, 62);
+    place (saveButton, 44);
+    place (loadButton, 44);
+    place (presetBox, 108);
+    place (addKindBox, 96);
+    deleteButton.setBounds (tools.removeFromRight (58).reduced (2, 0));
 
     // bottom: machine (left) + global FX or neural controls (right)
     auto bottom = bottomBounds().reduced (16, 12);
@@ -1747,7 +1816,12 @@ void ChainReactionAudioProcessorEditor::resized()
                 c->setBounds (delayRow.removeFromLeft (w).withTrimmedRight (8).withHeight (rowH));
         }
         placeFour (bottom, { &reverbSizeSlider, &reverbDampSlider, &reverbWidthSlider, &reverbMixSlider });
-        placeFour (bottom, { &masterFilterSlider, &damageSlider, &glueSlider, &outputSlider });
+        {
+            auto masterRow = bottom;
+            const int w = masterRow.getWidth() / 5;
+            for (auto* c : std::initializer_list<juce::Component*> { &masterFilterSlider, &damageSlider, &glueSlider, &tapeGritSlider, &outputSlider })
+                c->setBounds (masterRow.removeFromLeft (w).withTrimmedRight (8).withHeight (rowH));
+        }
     }
 
     layoutInspector (inspectorBounds());

@@ -330,13 +330,60 @@ void PatchGraphComponent::paint (juce::Graphics& g)
 
     g.setColour (juce::Colour (0xff6b7280));
     g.setFont (juce::FontOptions (11.0f));
-    g.drawText (ui ("Drag modules · Shift-drag to connect · Drop audio for a Sample · Click a connection to edit it"),
+    g.drawText (ui ("Right-click to add · Drag modules · Shift-drag to connect · Drop audio for a Sample"),
                 getLocalBounds().removeFromBottom (24).reduced (14, 0),
                 juce::Justification::centredLeft);
 }
 
+void PatchGraphComponent::showCanvasMenu (juce::Point<float> pos)
+{
+    const auto nodeId = hitNodeId (pos);
+
+    juce::PopupMenu add;
+    for (int i = 0; i < (int) DrumKind::count; ++i)
+        add.addItem (i + 1, drumKindName ((DrumKind) i));
+
+    juce::PopupMenu menu;
+    menu.addSubMenu ("Add module", add);
+    if (nodeId.isNotEmpty())
+        menu.addItem (100, "Delete module");
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+                        [this, pos, nodeId] (int result)
+                        {
+                            if (result >= 1 && result < (int) DrumKind::count + 1)
+                            {
+                                const auto id = engine.addNode ((DrumKind) (result - 1),
+                                    juce::jlimit (0.0f, (float) getWidth() - nodeW, pos.x - nodeW * 0.5f),
+                                    juce::jlimit (0.0f, (float) getHeight() - nodeH - 28.0f, pos.y - nodeH * 0.5f));
+                                selectedNode = id;
+                                selectedWire = {};
+                                for (auto& n : engine.getNodes())
+                                    if (n.id == id && onNodeSelected)
+                                        onNodeSelected (n);
+                                if (onPatchChanged) onPatchChanged();
+                                grabKeyboardFocus();
+                                repaint();
+                            }
+                            else if (result == 100 && nodeId.isNotEmpty())
+                            {
+                                engine.removeNode (nodeId);
+                                if (selectedNode == nodeId)
+                                    selectedNode = {};
+                                if (onPatchChanged) onPatchChanged();
+                                repaint();
+                            }
+                        });
+}
+
 void PatchGraphComponent::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+    {
+        showCanvasMenu (e.position);
+        return;
+    }
+
     const auto p = e.position;
     if (e.mods.isShiftDown())
     {

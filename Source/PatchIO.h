@@ -70,6 +70,7 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
     mx->setAttribute ("filter", m.filter);
     mx->setAttribute ("glue", m.glue);
     mx->setAttribute ("output", m.output);
+    mx->setAttribute ("tape", m.tape);
 
     auto* nodesXml = xml->createNewChildElement ("Nodes");
     for (const auto& n : patch.nodes)
@@ -88,6 +89,9 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         e->setAttribute ("tone", n.tone.tone);
         e->setAttribute ("snap", n.tone.snap);
         e->setAttribute ("color", n.tone.color);
+        e->setAttribute ("grain", n.cloud.grain);
+        e->setAttribute ("spray", n.cloud.spray);
+        e->setAttribute ("freeze", n.cloud.freeze);
 
         e->setAttribute ("attack", n.env.attackMs);
         e->setAttribute ("hold", n.env.holdMs);
@@ -254,6 +258,7 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
         m.filter = f (*mx, "filter", d.filter);
         m.glue = f (*mx, "glue", d.glue);
         m.output = f (*mx, "output", d.output);
+        m.tape = f (*mx, "tape", d.tape);
     }
 
     if (auto* nodesXml = xml.getChildByName ("Nodes"))
@@ -274,6 +279,9 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
             n.tone.tone = f (*e, "tone", 0.5);
             n.tone.snap = f (*e, "snap", 0.45);
             n.tone.color = f (*e, "color", 0.5);
+            n.cloud.grain = f (*e, "grain", 0.4);
+            n.cloud.spray = f (*e, "spray", 0.25);
+            n.cloud.freeze = f (*e, "freeze", 0.0);
 
             const auto d = defaultEnvelopeFor (n.kind);
             n.env.attackMs = f (*e, "attack", d.attackMs);

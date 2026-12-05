@@ -214,7 +214,19 @@ void DrumSynth::startVoice (const VoiceTrigger& trig)
         v.texBright = juce::jlimit (0.12f, 0.75f,
                                     trig.tone.color * 0.45f + trig.tone.tone * 0.2f + rng.nextFloat() * 0.35f);
         v.texLpZ = 0.0f;
+        v.cloudGrain = juce::jlimit (0.0f, 1.0f, trig.cloudGrain);
+        v.cloudSpray = juce::jlimit (0.0f, 1.0f, trig.cloudSpray);
+        v.cloudFreeze = juce::jlimit (0.0f, 1.0f, trig.cloudFreeze);
+        v.grainPos = 0.0f;
+        v.grainRatio = 1.0f;
+        v.freezeZ = 0.0f;
         v.freq *= (0.75f + v.texMorph * 0.55f + rng.nextFloat() * 0.2f);
+        if (v.cloudFreeze > 0.02f)
+        {
+            v.env.sustain = juce::jmax (v.env.sustain, v.cloudFreeze * 0.4f);
+            v.env.gateMs *= 1.0f + v.cloudFreeze * 2.2f;
+            v.env.releaseMs *= 1.0f + v.cloudFreeze * 3.0f;
+        }
     }
     if (trig.kind == DrumKind::chord)
     {
@@ -371,33 +383,51 @@ float DrumSynth::renderSynthSource (Voice& v, float t, float pitchMul)
         }
         case DrumKind::texture:
         {
-            // Organic wash: soft filtered dust, clay body, rare crackle — morphs per hit.
+            // Granular cloud: filtered dust chopped into grains, spray detunes each one,
+            // freeze recirculates the cloud instead of letting it die.
             const float morph = v.texMorph;
             const float bright = v.texBright;
             const float raw = noise();
 
-            // Dual one-pole: dark bed + gentler mid band (never raw white).
             const float lpAmt = 0.035f + bright * 0.14f + color * 0.08f;
             v.texLpZ += (raw - v.texLpZ) * lpAmt;
             v.hpz += (v.texLpZ - v.hpz) * (0.06f + (1.0f - bright) * 0.22f);
             const float soft = v.hpz;
             const float mid = (v.texLpZ - v.hpz) * 1.6f;
 
+            const float grainSamples = juce::jmap (v.cloudGrain, 28.0f, 0.22f * fs);
+            if (v.grainPos <= 0.0f || v.grainPos >= grainSamples)
+            {
+                v.grainPos = 0.0f;
+                const float semis = noise() * v.cloudSpray * 14.0f;
+                v.grainRatio = std::pow (2.0f, semis / 12.0f);
+            }
+            const float ph = v.grainPos / juce::jmax (1.0f, grainSamples);
+            const float window = 0.5f - 0.5f * std::cos (twoPi * juce::jlimit (0.0f, 1.0f, ph));
+            v.grainPos += 1.0f;
+
             const float crackThresh = 0.978f - snap * 0.06f;
             const float crackle = (std::abs (raw) > crackThresh ? soft : 0.0f)
                                * snap * 0.28f * std::exp (-t * (14.0f + (1.0f - color) * 22.0f));
 
             const float flutter = 1.0f + 0.035f * std::sin (t * (0.55f + morph * 1.8f + color) * twoPi);
-            v.phase += f * (0.22f + morph * 0.4f) * flutter / fs;
-            v.phase2 += f * (0.5f + v.tone.tone * 0.55f) * flutter / fs;
+            const float ratio = v.grainRatio;
+            v.phase += f * (0.22f + morph * 0.4f) * flutter * ratio / fs;
+            v.phase2 += f * (0.5f + v.tone.tone * 0.55f) * flutter * ratio / fs;
             const float body = std::tanh (std::sin (v.phase * twoPi) * 1.35f) * (0.22f + morph * 0.38f)
                              + std::sin (v.phase2 * twoPi) * v.tone.tone * 0.16f * (1.0f - morph * 0.35f);
 
             const float air = soft * (1.0f - morph * 0.5f) * juce::jmap (color, 0.18f, 0.55f);
             const float scrape = mid * morph * juce::jmap (bright, 0.2f, 0.55f) * std::exp (-t * (2.8f + morph * 2.0f));
-            const float grain = mid * (1.0f - morph) * snap * 0.22f * std::exp (-t * 8.0f);
+            const float speck = mid * (1.0f - morph) * snap * 0.22f * std::exp (-t * 8.0f);
 
-            return (body * 0.5f + air * 0.55f + scrape * 0.38f + grain + crackle) * 0.52f;
+            const float live = (body * 0.5f + air * 0.55f + scrape * 0.38f + speck + crackle) * 0.52f;
+            const float chop = juce::jmap (v.cloudGrain, 0.2f, 1.0f);
+            const float grained = live * ((1.0f - chop) + chop * window);
+
+            const float hold = v.cloudFreeze;
+            v.freezeZ += (grained - v.freezeZ) * (0.003f + (1.0f - hold) * 0.09f);
+            return grained * (1.0f - hold * 0.85f) + v.freezeZ * (0.2f + hold * 0.95f);
         }
         case DrumKind::chord:
         {
@@ -751,6 +781,47 @@ void DrumSynth::process (juce::AudioBuffer<float>& buffer, int startSample, int 
     for (int i = 0; i < numSamples; ++i)
     {
         float l = dL[i], r = dR[i];
+
+        const float grit = juce::jlimit (0.0f, 1.0f, master.tape);
+        if (grit > 0.001f)
+        {
+            tapeRingL[(size_t) tapeRingPos] = l;
+            tapeRingR[(size_t) tapeRingPos] = r;
+            tapeWowPhase += (0.18f + grit * 1.15f) / (float) sr;
+            if (tapeWowPhase > 1.0f) tapeWowPhase -= 1.0f;
+            const float wow = 0.5f + 0.5f * std::sin (tapeWowPhase * twoPi);
+            const auto readRing = [] (const std::array<float, 128>& ring, int writePos, float delaySamps)
+            {
+                float pos = (float) writePos - delaySamps;
+                while (pos < 0.0f) pos += 128.0f;
+                const int i0 = ((int) pos) & 127;
+                const int i1 = (i0 + 1) & 127;
+                const float fr = pos - std::floor (pos);
+                return ring[(size_t) i0] + (ring[(size_t) i1] - ring[(size_t) i0]) * fr;
+            };
+            const float baseDelay = 2.0f + grit * 24.0f * wow;
+            l = readRing (tapeRingL, tapeRingPos, baseDelay);
+            r = readRing (tapeRingR, tapeRingPos, baseDelay + grit * 10.0f);
+            tapeRingPos = (tapeRingPos + 1) & 127;
+
+            const float sat = 1.0f + grit * 2.8f;
+            const float norm = 1.0f / std::tanh (sat);
+            l = std::tanh (l * sat) * norm;
+            r = std::tanh (r * sat) * norm;
+
+            if (tapeDropLeft <= 0)
+            {
+                tapeDropLeft = (int) (sr * (0.28 + (1.0 - (double) grit) * 1.5));
+                if (rng.nextFloat() < 0.25f + grit * 0.55f)
+                    tapeDropGain = 1.0f - grit * grit * (0.2f + 0.7f * rng.nextFloat());
+            }
+            else
+                --tapeDropLeft;
+            tapeDropGain += (1.0f - tapeDropGain) * (0.0012f + (1.0f - grit) * 0.005f);
+            l *= tapeDropGain;
+            r *= tapeDropGain;
+        }
+
         if (useMasterFilter)
         {
             l = masterFilter.process (l, mfIc1L, mfIc2L, mfType);

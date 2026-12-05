@@ -106,6 +106,50 @@ void ChainEngine::setPlaying (bool shouldPlay)
 }
 
 void ChainEngine::setHostTempo (double bpm) { hostBpm = bpm; }
+
+void ChainEngine::auditionNode (const juce::String& id)
+{
+    const juce::ScopedLock sl (lock);
+    pendingAudition = id;
+}
+
+void ChainEngine::playAudition (DrumNode& node, juce::MidiBuffer& midiOut)
+{
+    VoiceTrigger trig;
+    trig.nodeId = node.id;
+    trig.kind = node.kind;
+    trig.pitchSemis = node.pitch;
+    trig.gain = node.gain;
+    trig.tone = node.tone;
+    trig.cloudGrain = node.cloud.grain;
+    trig.cloudSpray = node.cloud.spray;
+    trig.cloudFreeze = node.cloud.freeze;
+    trig.env = node.env;
+    trig.fx = node.fx;
+    trig.sampleStart = node.sampleStart;
+    trig.sampleEnd = node.sampleEnd;
+    trig.sampleFadeIn = node.sampleFadeIn;
+    trig.sampleFadeOut = node.sampleFadeOut;
+    trig.sampleReverse = node.sampleReverse;
+    trig.velocity = 0.92f;
+    if (node.useSample)
+    {
+        auto it = samples.find (node.id.toStdString());
+        if (it != samples.end())
+        {
+            trig.sample = &it->second.buffer;
+            trig.sampleRate = it->second.sampleRate;
+        }
+    }
+    applyNodeModulation (trig, node);
+    synth.trigger (trig);
+    node.flashing = true;
+    recentFires.add (node.id);
+
+    const int note = midiNoteFor (node.kind);
+    midiOut.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) 110), 0);
+    midiOut.addEvent (juce::MidiMessage::noteOff (10, note), 64);
+}
 void ChainEngine::setHostPlaying (bool hostIsPlaying) { followHostTransport = hostIsPlaying; }
 
 int ChainEngine::midiNoteFor (DrumKind k) const
@@ -371,6 +415,9 @@ void ChainEngine::triggerNodeSound (const DrumNode& node, const Hit& hit, int st
     trig.gain = node.gain;
     trig.roll = hit.mode;
     trig.tone = node.tone;
+    trig.cloudGrain = node.cloud.grain;
+    trig.cloudSpray = node.cloud.spray;
+    trig.cloudFreeze = node.cloud.freeze;
     trig.env = node.env;
     trig.fx = node.fx;
     trig.sampleStart = node.sampleStart;
@@ -1020,6 +1067,13 @@ void ChainEngine::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& m
             synth.setTapeRate (1.0f);
         else
             synth.setTapeRate (juce::jmax (0.05f, (float) tapeStopSamplesLeft / (float) (sr * 1.2)));
+    }
+
+    if (pendingAudition.isNotEmpty())
+    {
+        if (auto* node = findNode (pendingAudition))
+            playAudition (*node, midiOut);
+        pendingAudition.clear();
     }
 
     advanceLfos (numSamples);

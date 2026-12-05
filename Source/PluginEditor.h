@@ -144,6 +144,7 @@ private:
     juce::Label brandLabel, subtitleLabel;
     juce::Label sectionMachine;
     juce::Label inspectorTitle, inspectorHint;
+    juce::TextButton auditionButton { "Hear" };
 
     juce::TextButton playButton { "Play" };
     juce::TextButton lockButton { "Lock" };
@@ -191,6 +192,7 @@ private:
     LabeledSlider masterFilterSlider { "Filter (LP / HP)" };
     LabeledSlider damageSlider { "Drive" };
     LabeledSlider glueSlider { "Glue comp" };
+    LabeledSlider tapeGritSlider { "Tape grit" };
     LabeledSlider outputSlider { "Output" };
 
     // Inspector: module
@@ -205,6 +207,9 @@ private:
     LabeledSlider toneSlider { "Tone" };
     LabeledSlider snapSlider { "Snap" };
     LabeledSlider colorSlider { "Color" };
+    LabeledSlider grainSlider { "Grain" };
+    LabeledSlider spraySlider { "Spray" };
+    LabeledSlider freezeSlider { "Freeze" };
     ToneShapeView toneShape;
     SampleWaveform sampleWave;
     LabeledSlider sampleStartSlider { "Start" };
@@ -262,6 +267,8 @@ private:
 
     juce::String inspectNodeId;
     juce::String inspectWireId;
+    juce::String lastPalette;
+    int auditionTick = 0;
     bool syncing = false;
     RandomizeOptions randomizeOptions;
     std::unique_ptr<juce::FileChooser> fileChooser;

@@ -26,14 +26,26 @@ void ChainReactionAudioProcessor::processBlock (juce::AudioBuffer<float>& buffer
 {
     juce::ScopedNoDenormals noDenormals;
 
-    if (auto* ph = getPlayHead())
+    // Standalone's playhead reports a fixed host BPM that would ignore the UI slider.
+    // Only sync tempo/transport when running inside a DAW.
+    if (wrapperType != wrapperType_Standalone)
     {
-        if (auto pos = ph->getPosition())
+        if (auto* ph = getPlayHead())
         {
-            if (auto bpm = pos->getBpm())
-                engine.setHostTempo (*bpm);
-            engine.setHostPlaying (pos->getIsPlaying());
+            if (auto pos = ph->getPosition())
+            {
+                if (auto bpm = pos->getBpm())
+                    engine.setHostTempo (*bpm);
+                else
+                    engine.setHostTempo (0.0);
+                engine.setHostPlaying (pos->getIsPlaying());
+            }
         }
+    }
+    else
+    {
+        engine.setHostTempo (0.0);
+        engine.setHostPlaying (false);
     }
 
     engine.process (buffer, midi);

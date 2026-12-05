@@ -57,6 +57,7 @@ void applyDriftSpace (Patch& p, float bpm, float chaos = 0.08f, float swing = 0.
     p.settings.master.filter = -0.08f;
     p.settings.master.glue = 0.35f;
     p.settings.master.output = 0.62f;
+    p.settings.master.tape = 0.18f;
 }
 
 Patch breakcoreStarter()

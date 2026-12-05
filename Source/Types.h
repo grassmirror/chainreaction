@@ -91,6 +91,14 @@ struct DrumTone
     float color = 0.5f;   // brightness / character
 };
 
+/** Texture voice: chopped cloud. Ignored by other kinds. */
+struct TextureCloud
+{
+    float grain = 0.4f;   // grain length — speckles ↔ smears
+    float spray = 0.25f;  // pitch scatter between grains
+    float freeze = 0.0f;  // hold and recirculate the cloud
+};
+
 /** One-shot AHDSR: sustain is held for `gateMs`, then released. */
 struct Envelope
 {
@@ -379,6 +387,7 @@ struct DrumNode
     float pitch = 0.0f;
     int seedEvery = 0;
     DrumTone tone;
+    TextureCloud cloud;
     Envelope env;
     ModuleFx fx;
     juce::String samplePath;
@@ -465,6 +474,7 @@ struct MasterFx
     float filter = -0.06f; // slight lowpass warmth (Dub Techno Drift–adjacent)
     float glue = 0.32f;
     float output = 0.64f;
+    float tape = 0.0f; // wow, soft saturation, dropouts, azimuth
 };
 
 struct MachineSettings

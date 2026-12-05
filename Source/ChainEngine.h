@@ -63,6 +63,9 @@ public:
     /** Apply a sound/FX/master palette pack — keeps graph, steps, samples, mode. */
     bool applyPalette (const juce::String& name);
 
+    /** Preview one module on the next audio block. Does not propagate the graph. */
+    void auditionNode (const juce::String& id);
+
     bool savePatchToFile (const juce::File& file) const;
     bool loadPatchFromFile (const juce::File& file);
 
@@ -103,6 +106,7 @@ private:
     int neuralMaxFires() const;
     bool neuralIsRefractory (const juce::String& nodeId, int stepIndex) const;
     void triggerNodeSound (const DrumNode& node, const Hit& hit, int stepIndex, int sampleOffset, juce::MidiBuffer& midiOut);
+    void playAudition (DrumNode& node, juce::MidiBuffer& midiOut);
     void recordLockEvent (const juce::String& nodeId, const Hit& hit, int stepIndex, float velocity);
     /** Smooth value-noise in -1..1 that wanders at the node's drift rate. */
     float driftValue (const DrumNode& node, int channel) const;
@@ -142,6 +146,7 @@ private:
 
     double hostBpm = 0.0;
     bool followHostTransport = false;
+    juce::String pendingAudition;
 
     struct SampleData
     {

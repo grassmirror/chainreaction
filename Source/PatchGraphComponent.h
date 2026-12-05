@@ -37,6 +37,7 @@ public:
 
 private:
     void timerCallback() override;
+    void showCanvasMenu (juce::Point<float> pos);
     void keepNodesInside();
     juce::Rectangle<float> nodeBounds (const DrumNode& n) const;
     struct Chip

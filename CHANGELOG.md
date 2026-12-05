@@ -23,21 +23,28 @@ When we ship something, append under **Unreleased** (or cut a dated section).
 - **TEXTURE** voice — organic dusty wash (short sustain, per-hit morph)
 - Factory preset expansion toward Dub Techno Drift universe (**Rim Delay Room**, **Warehouse Fog**, **Basic Channel Pulse**, etc.); Drift as default startup preset
 - Randomize menu with selectable groups (pattern, sound, envelope, FX, feel, rolls, machine, master, LFOs, mod routes)
+- **More palette packs** — Shed Floor, Rhythm & Sound, Pole Click, Regis Pressure — plus **Randomize palette**
+- **Right-click the graph** to add a module (or delete the one under the cursor)
+- **Hear** toggle in the inspector — pulses the selected module while you sculpt it
+- **Texture cloud** — Grain, Spray, and Freeze on the Texture module (chopped grains, pitch scatter, held recirculation)
+- **Tape grit** on the Master tab — wow, soft saturation, dropouts, and azimuth; a little is on by default in Drift space
 
 ### Changed
 - Master/machine defaults lean warmer and more Drift-like (delay/reverb/glue, lower chaos/damage)
 - Texture voice softened and shortened; richer per-hit variation
 - Neural engine rewritten so wired pulses actually fire (not kick-only activation glow)
+- Smaller header type so Play, Lock, Randomize, Palette, Save, Load, preset, and add sit on one row
+
+### Fixed
+- **BPM slider** in Standalone actually drives reaction timing (host playhead no longer overrides with a fixed tempo)
 
 ### Docs
 - `docs/PALETTE-ROADMAP.md` — Peak Oil / Basic Channel palette build plan
 
 ### Planned
 - **Bass sound design** — keep simple dubby sine as baseline; add wobbles, OTT-style upward compression, dedicated LFO, and bass-input randomize that cycles through varied bass flavors (sub / pressure / dirty / filtered)
-- **Right-click graph** — context menu to add modules / canvas actions on the patch graph
-- **Editor audition** — preview/trigger the selected sound while sculpting it in the inspector
-- **More palette packs** + **randomize palette** — expand the Peak Oil family set; one-shot apply a random pack (keep graph)
-- **Tighter header UI** — smaller type so Play / Lock / Randomize / Palette / Save / Load / preset / add all fit cleanly
+- **Mixer tab toggles** — click Mixer again to leave it; switching back to Reaction should not change the mix that was playing
+- **Neural bottom panel fit** — the neural sliders run outside their card and sit too close to the edge; keep them inside with proper padding
 
 ---
 

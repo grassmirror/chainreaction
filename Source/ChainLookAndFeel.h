@@ -23,15 +23,15 @@ public:
 
     juce::Font getTextButtonFont (juce::TextButton&, int buttonHeight) override
     {
-        return juce::FontOptions (juce::jmin (13.0f, (float) buttonHeight * 0.5f));
+        return juce::FontOptions (juce::jmin (11.0f, (float) buttonHeight * 0.46f));
     }
 
     juce::Font getComboBoxFont (juce::ComboBox& box) override
     {
-        return juce::FontOptions (juce::jmin (13.0f, (float) box.getHeight() * 0.5f));
+        return juce::FontOptions (juce::jmin (11.0f, (float) box.getHeight() * 0.46f));
     }
 
-    juce::Font getPopupMenuFont() override { return juce::FontOptions (13.0f); }
+    juce::Font getPopupMenuFont() override { return juce::FontOptions (12.0f); }
 
     /** Open editors using this as the app-wide default; the last one to close restores JUCE's. */
     int openEditors = 0;

@@ -6,21 +6,26 @@ Inspired by Peak Oil / adjacent: K Wata, Low End Activist, Paperclip Minimiser, 
 
 1. **Chord/sting module + dub-character delay bus** — biggest jump toward Basic Channel / Topdown ← *done*
 2. **Palette packs** (sound/FX only) for Peak Oil families ← *done*
-3. **Texture → granular cloud** + **tape grit** ← next
-4. **Layer slots** on modules (synth + sample / blip + texture)
+3. **Texture → granular cloud** + **tape grit** ← *done*
+4. **Layer slots** on modules (synth + sample / blip + texture) ← next
+
+## UI
+- Mixer tab toggles off when clicked again; leaving Mixer for Reaction must not change the mix that was playing
+- Neural bottom sliders stay inside their card with padding from the edge
 
 ## Also shipped
 
 - **Mixer view** — per-module level, pan, mute/solo, live meters, 3-band EQ
-- **Palette** button — Basic Channel Fog, K Wata Lab, Low End Activist, Paperclip Minimiser, Topdown Dialectic, Dry Booth
+- **Palette** button — Basic Channel Fog, K Wata Lab, Low End Activist, Paperclip Minimiser, Topdown Dialectic, Dry Booth, Shed Floor, Rhythm & Sound, Pole Click, Regis Pressure; **Randomize palette**
+- **Right-click** the graph to add a module; **Hear** pulses the selected sound while sculpting
 
 ## Full idea list
 
 ### Sound engines
 - Chord / sting module — filtered minor stabs, hanging fifths; chord type, filter sweep, delay send
 - **Bass sculpt** — dubby sine baseline; wobbles, OTT-style upward compression, bass LFO, randomize-through-flavors
-- Tape / grit layer — wow, soft saturation, dropouts, azimuth
-- Granular / scatter texture — grain size, spray, freeze
+- Tape grit — wow, soft saturation, dropouts, azimuth (Master → Tape grit) ← *shipped*
+- Granular texture — grain, spray, freeze on the Texture module ← *shipped*
 - Sub / pressure voice — long mono tails, duck against kick
 - Click family expansion — needle, polymer, metal tick (K Wata lane)
 

@@ -13,6 +13,9 @@ struct VoiceTrigger
     float gain = 0.9f;
     RollMode roll = RollMode::none;
     DrumTone tone;
+    float cloudGrain = 0.4f;
+    float cloudSpray = 0.25f;
+    float cloudFreeze = 0.0f;
     Envelope env;
     ModuleFx fx;
     const juce::AudioBuffer<float>* sample = nullptr;
@@ -80,6 +83,12 @@ private:
         float texMorph = 0.5f;   // per-hit: dust ↔ clay ↔ scrape (also chord voicing seed)
         float texBright = 0.4f;  // per-hit filter openness
         float texLpZ = 0.0f;     // softener / sting filter state
+        float cloudGrain = 0.4f;
+        float cloudSpray = 0.25f;
+        float cloudFreeze = 0.0f;
+        float grainPos = 0.0f;
+        float grainRatio = 1.0f;
+        float freezeZ = 0.0f;
         float freq = 100.0f;
         float pitchRatio = 1.0f;
         double samplePos = 0.0;
@@ -135,6 +144,12 @@ private:
     Svf masterFilter;
     float mfIc1L = 0.0f, mfIc2L = 0.0f, mfIc1R = 0.0f, mfIc2R = 0.0f;
     float glueEnv = 0.0f;
+
+    std::array<float, 128> tapeRingL {}, tapeRingR {};
+    int tapeRingPos = 0;
+    float tapeWowPhase = 0.0f;
+    float tapeDropGain = 1.0f;
+    int tapeDropLeft = 0;
 
     std::unordered_map<std::string, float> nodePeaks;
     juce::CriticalSection peakLock;
