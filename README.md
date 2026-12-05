@@ -1,4 +1,4 @@
-# Chain Reaction
+# Refractor
 
 A **VST3 + AU + Standalone** probabilistic drum machine inspired by the public description of [CRD Machine](https://kentaosborn.gumroad.com/l/crd-machine): boxes are drums, wires carry pulses with odds, and the groove rebuilds itself without falling apart.
 
@@ -60,9 +60,9 @@ cmake --build build --target ChainReaction_VST3 --parallel
 
 `build-macos.sh` fetches JUCE 8.0.6 if needed, builds universal VST3/AU/Standalone, and installs to:
 
-- `~/Library/Audio/Plug-Ins/VST3/Chain Reaction.vst3`
-- `~/Library/Audio/Plug-Ins/Components/Chain Reaction.component`
-- `~/Applications/Chain Reaction.app`
+- `~/Library/Audio/Plug-Ins/VST3/Refractor.vst3`
+- `~/Library/Audio/Plug-Ins/Components/Refractor.component`
+- `~/Applications/Refractor.app`
 
 Requirements: **Xcode** or **CLT** (`xcode-select --install`), **CMake** (`brew install cmake`).
 
@@ -74,7 +74,7 @@ SKIP_INSTALL=1 ./scripts/build-macos.sh       # build only
 ### Load in Ableton Live
 
 1. Quit Live if open, then reopen (or **Preferences → Plug-Ins → Rescan**)
-2. **Instruments → Plug-Ins → Chain Reaction** (VST3) or **AU Instruments**
+2. **Instruments → Plug-Ins → Refractor** (VST3) or **AU Instruments**
 3. Drop onto a **MIDI** track; press transport — follows project tempo
 
 Cursor agents that should build on the Mac must run in a chat attached to the **Mac Studio My Machines worker** — a Linux cloud chat cannot drive that machine.
@@ -93,9 +93,9 @@ Artefacts land under:
 
 ```
 build/ChainReaction_artefacts/Release/
-  Standalone/Chain Reaction(.app / .exe)
-  VST3/Chain Reaction.vst3
-  AU/Chain Reaction.component          # macOS only
+  Standalone/Refractor(.app / .exe)
+  VST3/Refractor.vst3
+  AU/Refractor.component          # macOS only
 ```
 
 ### Windows install
@@ -123,7 +123,7 @@ Run the Standalone binary and hit **PLAY**. Use the same patch graph and control
 | Swing | **Swing** and **Swing on** (16ths / 8ths) in the Machine section |
 | Global FX | Bottom panel tabs: **Chaos FX**, **Delay**, **Reverb**, **Master** |
 | Randomize | **Randomize** reshuffles wire odds / delays / light tone |
-| Save / Load | **Save** / **Load** user presets (Documents/Chain Reaction) |
+| Save / Load | **Save** / **Load** user presets (Documents/Refractor) |
 | Factory presets | Dropdown in the header |
 | Lock pattern | **Lock** captures the evolving pattern and loops it (ghosts, flams and connection locks included) |
 

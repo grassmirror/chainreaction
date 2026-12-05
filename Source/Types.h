@@ -91,6 +91,46 @@ struct DrumTone
     float color = 0.5f;   // brightness / character
 };
 
+/** Second synth voice stacked on a module; fires with every hit. Never a sample. */
+struct LayerSlot
+{
+    bool on = false;
+    DrumKind kind = DrumKind::texture;
+    float level = 0.5f;   // relative to the main voice
+    float pitch = 0.0f;   // semitones on top of module pitch
+    float decay = 1.0f;   // scales the layer's own default envelope
+};
+
+/** Texture voice: chopped cloud. Ignored by other kinds. */
+struct TextureCloud
+{
+    float grain = 0.4f;   // grain length — speckles ↔ smears
+    float spray = 0.25f;  // pitch scatter between grains
+    float freeze = 0.0f;  // hold and recirculate the cloud
+};
+
+/** Sub / bass sculpt — dubby sine baseline, then wobble + FM + OTT + grit. */
+struct BassSculpt
+{
+    float sine = 1.0f;       // 1 = pure dubby sine, 0 = heavily shaped
+    float wobble = 0.0f;     // LFO depth into amp / pitch / filter
+    float wobbleRate = 0.35f; // 0 = ~1/2 note .. 1 = 1/16 tremors (tempo-synced)
+    float wobbleShape = 0.0f; // 0 sine .. 1 square-ish
+    float fmRatio = 2.0f;    // modulator / carrier (0.5 .. 4)
+    float fmIndex = 0.0f;    // FM depth — 0 keeps the pure sine baseline
+    float fmDecay = 0.55f;   // how fast the index falls off over the hit
+    float ott = 0.0f;        // upward compression — brings up the quiet body
+    float grit = 0.0f;       // soft saturation / harmonics for dirty flavors
+    float filter = 0.45f;    // lowpass openness (filtered flavor)
+    int flavor = 0;          // last dice result — cycles Randomize
+};
+
+/** Named bass flavors for the Randomize cycle. */
+inline juce::StringArray bassFlavorNames()
+{
+    return { "Dubby sine", "Pressure", "Dirty", "Filtered", "Wobble", "Growl", "FM punch" };
+}
+
 /** One-shot AHDSR: sustain is held for `gateMs`, then released. */
 struct Envelope
 {
@@ -195,6 +235,7 @@ struct NeuralSettings
     float inhibition = 0.38f;   // winners gently suppress rivals
     float density = 0.55f;      // 1–2 voices; higher opens a third
     float explore = 0.22f;      // noise / curiosity / off-grid sparks
+    float toneDrift = 0.0f;     // Hebbian tone: firing pulls color/cutoff toward the sender
     float metric = 0.42f;       // favor downbeats for heavy drums
 };
 
@@ -379,6 +420,9 @@ struct DrumNode
     float pitch = 0.0f;
     int seedEvery = 0;
     DrumTone tone;
+    TextureCloud cloud;
+    BassSculpt bass;
+    LayerSlot layer;
     Envelope env;
     ModuleFx fx;
     juce::String samplePath;
@@ -465,6 +509,7 @@ struct MasterFx
     float filter = -0.06f; // slight lowpass warmth (Dub Techno Drift–adjacent)
     float glue = 0.32f;
     float output = 0.64f;
+    float tape = 0.0f; // wow, soft saturation, dropouts, azimuth
 };
 
 struct MachineSettings
@@ -492,6 +537,22 @@ struct FireEvent
     bool ghost = false;
     bool flam = false;
 };
+
+/** Sound DNA: mutate around the current sound, biased toward a family. */
+enum class SoundDnaFamily
+{
+    nudge = 0,  // keep the character, small variations
+    muted,      // darker, softer, shorter
+    delayed,    // more delay/reverb, hanging tails
+    lowChaos,   // calm machine, steady pitch
+    technical,  // bright, tight, clicky
+    count
+};
+
+inline juce::StringArray soundDnaFamilyNames()
+{
+    return { "Nudge (keep character)", "Muted", "Delayed", "Low chaos", "Technical" };
+}
 
 /** Which groups Randomize should touch. */
 struct RandomizeOptions
@@ -525,3 +586,99 @@ struct Patch
     std::array<Lfo, numLfos> lfos {};
     std::vector<ModRoute> modRoutes;
 };
+
+/** Cycle Sub modules through named bass flavors. Returns the flavor name. */
+inline juce::String applyBassFlavor (DrumNode& n, int flavorIndex)
+{
+    const auto names = bassFlavorNames();
+    const int i = ((flavorIndex % names.size()) + names.size()) % names.size();
+    n.bass.flavor = i;
+    n.kind = DrumKind::sub;
+    n.env = defaultEnvelopeFor (DrumKind::sub);
+    n.tone = { 0.35f, 0.1f, 0.35f };
+    n.fx.drive = 0.0f;
+    n.fx.crush = 0.0f;
+
+    auto setBass = [&] (float sine, float wobble, float rate, float shape,
+                        float fmRatio, float fmIndex, float fmDecay,
+                        float ott, float grit, float filter)
+    {
+        n.bass.sine = sine;
+        n.bass.wobble = wobble;
+        n.bass.wobbleRate = rate;
+        n.bass.wobbleShape = shape;
+        n.bass.fmRatio = fmRatio;
+        n.bass.fmIndex = fmIndex;
+        n.bass.fmDecay = fmDecay;
+        n.bass.ott = ott;
+        n.bass.grit = grit;
+        n.bass.filter = filter;
+        n.bass.flavor = i;
+    };
+
+    switch (i)
+    {
+        case 0: // Dubby sine
+            setBass (1.0f, 0.0f, 0.25f, 0.0f, 2.0f, 0.0f, 0.55f, 0.1f, 0.0f, 0.4f);
+            n.pitch = -2.0f;
+            n.gain = 0.88f;
+            n.env.decayMs = 1100.0f;
+            n.env.releaseMs = 220.0f;
+            break;
+        case 1: // Pressure
+            setBass (0.9f, 0.08f, 0.2f, 0.0f, 2.0f, 0.08f, 0.7f, 0.55f, 0.05f, 0.32f);
+            n.pitch = -4.0f;
+            n.gain = 0.95f;
+            n.env.decayMs = 1400.0f;
+            n.env.sustain = 0.12f;
+            n.env.gateMs = 180.0f;
+            n.env.releaseMs = 400.0f;
+            n.fx.eqLow = 3.0f;
+            break;
+        case 2: // Dirty
+            setBass (0.35f, 0.12f, 0.4f, 0.35f, 2.5f, 0.35f, 0.45f, 0.25f, 0.7f, 0.55f);
+            n.pitch = -1.0f;
+            n.gain = 0.82f;
+            n.tone = { 0.55f, 0.25f, 0.45f };
+            n.env.decayMs = 700.0f;
+            n.fx.drive = 0.35f;
+            break;
+        case 3: // Filtered
+            setBass (0.85f, 0.05f, 0.3f, 0.0f, 1.5f, 0.12f, 0.65f, 0.2f, 0.0f, 0.18f);
+            n.pitch = -3.0f;
+            n.gain = 0.8f;
+            n.env.decayMs = 900.0f;
+            n.env.pitchEnvSemis = -5.0f;
+            n.env.pitchEnvMs = 280.0f;
+            break;
+        case 4: // Wobble
+            setBass (0.7f, 0.75f, 0.55f, 0.15f, 2.0f, 0.2f, 0.4f, 0.3f, 0.15f, 0.5f);
+            n.pitch = -2.0f;
+            n.gain = 0.86f;
+            n.env.decayMs = 1200.0f;
+            n.env.sustain = 0.2f;
+            n.env.gateMs = 240.0f;
+            n.env.releaseMs = 350.0f;
+            break;
+        case 5: // Growl
+            setBass (0.25f, 0.45f, 0.7f, 0.55f, 3.0f, 0.55f, 0.35f, 0.4f, 0.55f, 0.62f);
+            n.pitch = 0.0f;
+            n.gain = 0.84f;
+            n.tone = { 0.65f, 0.2f, 0.55f };
+            n.env.decayMs = 650.0f;
+            n.fx.drive = 0.22f;
+            n.fx.eqMid = 1.5f;
+            break;
+        case 6: // FM punch
+        default:
+            setBass (0.55f, 0.1f, 0.35f, 0.0f, 2.0f, 0.85f, 0.72f, 0.28f, 0.2f, 0.48f);
+            n.pitch = -1.0f;
+            n.gain = 0.9f;
+            n.tone = { 0.4f, 0.15f, 0.4f };
+            n.env.decayMs = 780.0f;
+            n.env.pitchEnvSemis = -4.0f;
+            n.env.pitchEnvMs = 120.0f;
+            break;
+    }
+    return names[i];
+}

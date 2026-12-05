@@ -1,15 +1,14 @@
 #include "SequencerComponent.h"
+#include "Theme.h"
 
 namespace
 {
-constexpr juce::uint32 bg = 0xff0e1016;
-constexpr juce::uint32 panel = 0xff141924;
-constexpr juce::uint32 stroke = 0xff252b3a;
-constexpr juce::uint32 textMain = 0xfff2f4f8;
-constexpr juce::uint32 textMuted = 0xff8b93a7;
-constexpr juce::uint32 accent = 0xff3dff9a;
-constexpr juce::uint32 accentWarm = 0xffff6b4a;
-constexpr juce::uint32 accentCool = 0xff5ec8ff;
+constexpr juce::uint32 bg = Theme::card;
+constexpr juce::uint32 panel = Theme::well;
+constexpr juce::uint32 stroke = Theme::hairline;
+using Theme::textMain;
+using Theme::textMuted;
+using Theme::accent;
 }
 
 SequencerComponent::SequencerComponent (ChainEngine& e)
@@ -25,12 +24,6 @@ SequencerComponent::SequencerComponent (ChainEngine& e)
     chanceSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 56, 18);
     chanceSlider.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v * 100.0)) + " %"; };
     chanceSlider.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue() / 100.0; };
-    chanceSlider.setColour (juce::Slider::thumbColourId, juce::Colour (accentCool));
-    chanceSlider.setColour (juce::Slider::trackColourId, juce::Colour (0xff2a4a5c));
-    chanceSlider.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
-    chanceSlider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (textMain));
-    chanceSlider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0e1118));
-    chanceSlider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (stroke));
     chanceSlider.onValueChange = [this] { if (! syncing) pushSelectedStep(); };
     addAndMakeVisible (chanceSlider);
 
@@ -42,12 +35,6 @@ SequencerComponent::SequencerComponent (ChainEngine& e)
     lengthSlider.setRange (1.0, (double) lockSteps, 1.0);
     lengthSlider.setSliderStyle (juce::Slider::LinearHorizontal);
     lengthSlider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 40, 18);
-    lengthSlider.setColour (juce::Slider::thumbColourId, juce::Colour (accent));
-    lengthSlider.setColour (juce::Slider::trackColourId, juce::Colour (0xff2f6b52));
-    lengthSlider.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
-    lengthSlider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (textMain));
-    lengthSlider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0e1118));
-    lengthSlider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (stroke));
     lengthSlider.onValueChange = [this]
     {
         if (syncing) return;
@@ -89,7 +76,7 @@ SequencerComponent::SequencerComponent (ChainEngine& e)
     addAndMakeVisible (clearStepButton);
 
     clearLaneButton.setColour (juce::TextButton::buttonColourId, juce::Colour (panel));
-    clearLaneButton.setColour (juce::TextButton::textColourOffId, juce::Colour (accentWarm));
+    clearLaneButton.setColour (juce::TextButton::textColourOffId, juce::Colour (textMuted));
     clearLaneButton.onClick = [this]
     {
         auto list = engine.getNodes();
@@ -307,22 +294,23 @@ void SequencerComponent::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
     g.setColour (juce::Colour (bg));
-    g.fillRoundedRectangle (bounds, 10.0f);
+    g.fillRoundedRectangle (bounds, 18.0f);
     g.setColour (juce::Colour (stroke));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 10.0f, 1.0f);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 18.0f, 1.0f);
 
     auto header = getLocalBounds().reduced (10, 8).removeFromTop (headerH);
     g.setColour (juce::Colour (textMuted));
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("Lane", header.removeFromLeft (labelW), juce::Justification::centredLeft);
-    g.drawText ("Len", header.removeFromLeft (lengthW), juce::Justification::centred);
+    g.setFont (Theme::caption (10.0f));
+    g.drawText ("LANE", header.removeFromLeft (labelW).withTrimmedLeft (8), juce::Justification::centredLeft);
+    g.drawText ("LEN", header.removeFromLeft (lengthW), juce::Justification::centred);
+    g.setFont (juce::FontOptions (10.0f));
     {
         const float w = (float) header.getWidth() / (float) lockSteps;
         for (int i = 0; i < lockSteps; ++i)
         {
             auto cell = juce::Rectangle<float> ((float) header.getX() + (float) i * w, (float) header.getY(),
                                                 w, (float) header.getHeight());
-            g.setColour (juce::Colour (i % 4 == 0 ? textMain : textMuted));
+            g.setColour (juce::Colour (i % 4 == 0 ? textMuted : Theme::textFaint));
             g.drawText (juce::String (i + 1), cell.toNearestInt(), juce::Justification::centred);
         }
     }
@@ -345,17 +333,17 @@ void SequencerComponent::paint (juce::Graphics& g)
             continue;
 
         const bool selected = n.id == selectedNodeId;
-        g.setColour (selected ? juce::Colour (0xff1a2233) : juce::Colour (panel));
-        g.fillRoundedRectangle (lane.toFloat(), 8.0f);
+        g.setColour (selected ? juce::Colour (Theme::raised) : juce::Colour (panel));
+        g.fillRoundedRectangle (lane.toFloat(), 10.0f);
         if (selected)
         {
-            g.setColour (juce::Colour (accent).withAlpha (0.7f));
-            g.drawRoundedRectangle (lane.toFloat().reduced (0.5f), 8.0f, 1.2f);
+            g.setColour (juce::Colour (Theme::detent));
+            g.drawRoundedRectangle (lane.toFloat().reduced (0.5f), 10.0f, 1.0f);
         }
 
-        auto nameArea = lane.removeFromLeft (labelW).reduced (8, 0);
-        g.setColour (juce::Colour (textMain));
-        g.setFont (juce::FontOptions (12.0f).withStyle ("Bold"));
+        auto nameArea = lane.removeFromLeft (labelW).reduced (10, 0);
+        g.setColour (juce::Colour (selected ? Theme::ink : textMain));
+        g.setFont (juce::FontOptions (11.5f));
         g.drawFittedText (n.label.isNotEmpty() ? n.label : juce::String (drumKindName (n.kind)),
                           nameArea, juce::Justification::centredLeft, 2);
 
@@ -377,46 +365,52 @@ void SequencerComponent::paint (juce::Graphics& g)
             const bool isSel = selected && s == selectedStep;
             const bool isPlay = inLane && s == lanePlay && engine.isPlaying();
 
+            const float radius = juce::jmin (8.0f, cell.getWidth() * 0.5f);
             if (! inLane)
             {
-                g.setColour (juce::Colour (0xff0a0c10));
-                g.fillRoundedRectangle (cell, 4.0f);
+                g.setColour (juce::Colour (Theme::bg).withAlpha (0.6f));
+                g.fillRoundedRectangle (cell, radius);
                 continue;
             }
 
-            g.setColour (on ? juce::Colour (accent).withAlpha (0.12f + 0.35f * step.velocity)
-                            : juce::Colour (s % 4 == 0 ? 0xff1d2331 : 0xff11151d));
-            g.fillRoundedRectangle (cell, 4.0f);
+            g.setColour (juce::Colour (s % 4 == 0 ? Theme::raised : Theme::card));
+            g.fillRoundedRectangle (cell, radius);
 
             if (on)
             {
-                auto bar = cell.reduced (4.0f, 6.0f);
-                const float h = bar.getHeight() * step.velocity;
+                auto bar = cell.reduced (4.0f, 4.0f);
+                const float h = juce::jmax (bar.getWidth(), bar.getHeight() * step.velocity);
                 auto fill = bar.removeFromBottom (h);
-                g.setColour (juce::Colour (accent).withAlpha (flashing && s == lanePlay ? 1.0f : 0.85f));
-                g.fillRoundedRectangle (fill, 3.0f);
+                const bool hit = flashing && s == lanePlay;
+                g.setColour (juce::Colour (hit ? Theme::ink : Theme::inkSoft).withAlpha (0.35f + 0.6f * step.velocity));
+                g.fillRoundedRectangle (fill, juce::jmin (6.0f, fill.getWidth() * 0.5f));
 
                 if (step.chance < 0.999f)
                 {
-                    g.setColour (juce::Colour (accentCool));
-                    g.fillEllipse (cell.getX() + 3.0f, cell.getY() + 3.0f, 5.0f, 5.0f);
+                    g.setColour (juce::Colour (Theme::bg));
+                    g.drawEllipse (cell.getX() + 4.0f, cell.getY() + 4.0f, 5.0f, 5.0f, 1.2f);
                 }
                 if (step.locks.any())
                 {
-                    g.setColour (juce::Colour (accentWarm));
-                    g.fillEllipse (cell.getRight() - 8.0f, cell.getY() + 3.0f, 5.0f, 5.0f);
+                    g.setColour (juce::Colour (Theme::bg));
+                    g.fillEllipse (cell.getRight() - 9.0f, cell.getY() + 4.0f, 5.0f, 5.0f);
                 }
+            }
+            else
+            {
+                g.setColour (juce::Colour (Theme::detent));
+                g.fillEllipse (cell.getCentreX() - 1.0f, cell.getCentreY() - 1.0f, 2.0f, 2.0f);
             }
 
             if (isPlay)
             {
-                g.setColour (juce::Colour (accent));
-                g.fillEllipse (cell.getCentreX() - 2.5f, cell.getY() + 2.0f, 5.0f, 5.0f);
+                g.setColour (juce::Colour (Theme::textMuted));
+                g.drawRoundedRectangle (cell.reduced (0.5f), radius, 1.0f);
             }
             if (isSel)
             {
-                g.setColour (juce::Colour (accentWarm));
-                g.drawRoundedRectangle (cell.reduced (0.5f), 4.0f, 1.4f);
+                g.setColour (juce::Colour (Theme::ink));
+                g.drawRoundedRectangle (cell.reduced (0.75f), radius, 1.5f);
             }
         }
     }

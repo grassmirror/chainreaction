@@ -44,7 +44,7 @@ juce_add_plugin(ChainReaction
     PLUGIN_MANUFACTURER_CODE KrkJ
     PLUGIN_CODE ChRx
     FORMATS ${_cr_formats}
-    PRODUCT_NAME "Chain Reaction"
+    PRODUCT_NAME "Refractor"
     VST3_CATEGORIES Instrument Drum
     AU_MAIN_TYPE kAudioUnitType_MusicDevice
 )

@@ -4,18 +4,16 @@
 
 namespace
 {
-constexpr juce::uint32 bgTop = 0xff0b0d12;
-constexpr juce::uint32 bgBot = 0xff12151c;
-constexpr juce::uint32 panel = 0xff161a24;
-constexpr juce::uint32 stroke = 0xff252b3a;
-constexpr juce::uint32 textMain = 0xfff2f4f8;
-constexpr juce::uint32 textMuted = 0xff8b93a7;
-constexpr juce::uint32 accent = 0xff3dff9a;
-constexpr juce::uint32 accentWarm = 0xffff6b4a;
-constexpr juce::uint32 accentCool = 0xff5ec8ff;
+using Theme::stroke;
+using Theme::textMain;
+using Theme::textMuted;
+using Theme::accent;
+using Theme::accentWarm;
+using Theme::accentCool;
 
 constexpr int inspectorWidth = 380;
 constexpr int bottomHeight = 112;
+constexpr int neuralBottomHeight = 156; // header + two slider rows
 constexpr int rowH = 44;
 
 void setPercent (juce::Slider& s, double lo = 0.0, double hi = 1.0)
@@ -57,16 +55,10 @@ void setHz (juce::Slider& s)
     };
 }
 
-void styleSlider (juce::Slider& slider, juce::Colour thumb, juce::Colour track)
+void styleSlider (juce::Slider& slider)
 {
     slider.setSliderStyle (juce::Slider::LinearHorizontal);
-    slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 18);
-    slider.setColour (juce::Slider::thumbColourId, thumb);
-    slider.setColour (juce::Slider::trackColourId, track);
-    slider.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
-    slider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (textMain));
-    slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0e1118));
-    slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (stroke));
+    slider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
 }
 
 void setSemis (juce::Slider& s, double lo, double hi)
@@ -80,22 +72,62 @@ void setSemis (juce::Slider& s, double lo, double hi)
 //==============================================================================
 LabeledSlider::LabeledSlider (const juce::String& labelText)
 {
-    label.setText (labelText, juce::dontSendNotification);
+    label.setText (labelText.toUpperCase(), juce::dontSendNotification);
     label.setColour (juce::Label::textColourId, juce::Colour (textMuted));
-    label.setFont (juce::FontOptions (11.0f));
+    label.setFont (Theme::caption (9.5f));
     label.setJustificationType (juce::Justification::centredLeft);
+    label.setMinimumHorizontalScale (0.8f);
     label.setInterceptsMouseClicks (false, false);
+    label.setBorderSize ({ 0, 2, 0, 0 });
     addAndMakeVisible (label);
 
-    styleSlider (slider, juce::Colour (accent), juce::Colour (0xff2f6b52));
+    valueLabel.setColour (juce::Label::textColourId, juce::Colour (textMain));
+    valueLabel.setFont (juce::FontOptions (10.5f));
+    valueLabel.setJustificationType (juce::Justification::centredRight);
+    valueLabel.setBorderSize ({ 0, 0, 0, 2 });
+    valueLabel.setEditable (false, true, false);
+    valueLabel.onTextChange = [this]
+    {
+        slider.setValue (slider.getValueFromText (valueLabel.getText()), juce::sendNotificationSync);
+        sliderValueChanged (&slider);
+    };
+    valueLabel.onEditorHide = [this] { updateValueVisibility(); };
+    addChildComponent (valueLabel);
+
+    styleSlider (slider);
+    slider.addListener (this);
     addAndMakeVisible (slider);
+    addMouseListener (this, true);
+}
+
+LabeledSlider::~LabeledSlider()
+{
+    slider.removeListener (this);
 }
 
 void LabeledSlider::resized()
 {
     auto r = getLocalBounds();
-    label.setBounds (r.removeFromTop (16));
+    auto top = r.removeFromTop (16);
+    valueLabel.setBounds (top.removeFromRight (juce::jmin (90, top.getWidth() / 2)));
+    label.setBounds (top);
     slider.setBounds (r.removeFromTop (juce::jmin (24, r.getHeight())));
+}
+
+void LabeledSlider::sliderValueChanged (juce::Slider*)
+{
+    if (! valueLabel.isBeingEdited())
+        valueLabel.setText (slider.getTextFromValue (slider.getValue()), juce::dontSendNotification);
+}
+
+void LabeledSlider::updateValueVisibility()
+{
+    const bool show = isEnabled() && (isMouseOverOrDragging (true) || slider.isMouseButtonDown()
+                                      || valueLabel.isBeingEdited());
+    if (show)
+        sliderValueChanged (&slider);
+    valueLabel.setVisible (show);
+    label.setColour (juce::Label::textColourId, juce::Colour (show ? textMain : textMuted));
 }
 
 void LabeledSlider::setEnabled (bool shouldBeEnabled)
@@ -106,16 +138,15 @@ void LabeledSlider::setEnabled (bool shouldBeEnabled)
 
 LabeledCombo::LabeledCombo (const juce::String& labelText)
 {
-    label.setText (labelText, juce::dontSendNotification);
+    label.setText (labelText.toUpperCase(), juce::dontSendNotification);
     label.setColour (juce::Label::textColourId, juce::Colour (textMuted));
-    label.setFont (juce::FontOptions (11.0f));
+    label.setFont (Theme::caption (9.5f));
+    label.setMinimumHorizontalScale (0.8f);
+    label.setBorderSize ({ 0, 2, 0, 0 });
     label.setInterceptsMouseClicks (false, false);
     addAndMakeVisible (label);
 
-    combo.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff0e1118));
-    combo.setColour (juce::ComboBox::outlineColourId, juce::Colour (stroke));
-    combo.setColour (juce::ComboBox::textColourId, juce::Colour (textMain));
-    combo.setColour (juce::ComboBox::arrowColourId, juce::Colour (textMuted));
+    combo.setColour (juce::ComboBox::backgroundColourId, juce::Colour (Theme::well));
     addAndMakeVisible (combo);
 }
 
@@ -139,9 +170,9 @@ SegmentedTabs::SegmentedTabs (const juce::StringArray& names)
         auto* b = buttons.add (new juce::TextButton (names[i]));
         b->setClickingTogglesState (false);
         b->setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
-        b->setColour (juce::TextButton::buttonOnColourId, juce::Colour (0xff222a3a));
+        b->setColour (juce::TextButton::buttonOnColourId, juce::Colour (Theme::raised));
         b->setColour (juce::TextButton::textColourOffId, juce::Colour (textMuted));
-        b->setColour (juce::TextButton::textColourOnId, juce::Colour (textMain));
+        b->setColour (juce::TextButton::textColourOnId, juce::Colour (Theme::ink));
         b->setConnectedEdges (juce::Button::ConnectedOnLeft | juce::Button::ConnectedOnRight);
         b->onClick = [this, i]
         {
@@ -163,10 +194,12 @@ void SegmentedTabs::setSelected (int index)
 
 void SegmentedTabs::paint (juce::Graphics& g)
 {
-    g.setColour (juce::Colour (0xff0e1118));
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 7.0f);
-    g.setColour (juce::Colour (stroke));
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 7.0f, 1.0f);
+    auto r = getLocalBounds().toFloat();
+    const float radius = juce::jmin (10.0f, r.getHeight() * 0.5f);
+    g.setColour (juce::Colour (Theme::well));
+    g.fillRoundedRectangle (r, radius);
+    g.setColour (juce::Colour (Theme::hairline));
+    g.drawRoundedRectangle (r.reduced (0.5f), radius, 1.0f);
 }
 
 void SegmentedTabs::resized()
@@ -180,12 +213,16 @@ void SegmentedTabs::resized()
 void EnvelopeView::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff0e1118));
-    g.fillRoundedRectangle (r, 8.0f);
-    g.setColour (juce::Colour (stroke));
-    g.drawRoundedRectangle (r.reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (juce::Colour (Theme::well));
+    g.fillRoundedRectangle (r, 12.0f);
+    g.setColour (juce::Colour (Theme::hairline));
+    g.drawRoundedRectangle (r.reduced (0.5f), 12.0f, 1.0f);
 
-    auto plot = r.reduced (10.0f, 12.0f);
+    auto plot = r.reduced (12.0f, 14.0f);
+    g.setColour (juce::Colour (Theme::hairline));
+    for (int i = 1; i < 4; ++i)
+        g.drawVerticalLine (juce::roundToInt (plot.getX() + plot.getWidth() * (float) i / 4.0f), r.getY() + 1.0f, r.getBottom() - 1.0f);
+    g.drawHorizontalLine (juce::roundToInt (plot.getCentreY()), r.getX() + 1.0f, r.getRight() - 1.0f);
     const float a = juce::jmax (0.0f, env.attackMs);
     const float tail = env.sustain > 0.0005f ? env.gateMs + juce::jmax (1.0f, env.releaseMs) : 0.0f;
     const float total = juce::jmax (1.0f, a + env.holdMs + juce::jmax (1.0f, env.decayMs) + tail);
@@ -207,11 +244,11 @@ void EnvelopeView::paint (juce::Graphics& g)
     fill.lineTo (plot.getRight(), plot.getBottom());
     fill.closeSubPath();
 
-    g.setGradientFill (juce::ColourGradient (juce::Colour (accent).withAlpha (0.28f), 0, plot.getY(),
-                                             juce::Colour (accent).withAlpha (0.02f), 0, plot.getBottom(), false));
+    g.setGradientFill (juce::ColourGradient (juce::Colours::white.withAlpha (0.14f), 0, plot.getY(),
+                                             juce::Colours::white.withAlpha (0.0f), 0, plot.getBottom(), false));
     g.fillPath (fill);
-    g.setColour (juce::Colour (accent));
-    g.strokePath (line, juce::PathStrokeType (1.6f));
+    g.setColour (juce::Colour (Theme::inkSoft));
+    g.strokePath (line, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     g.setColour (juce::Colour (textMuted));
     g.setFont (juce::FontOptions (10.0f));
@@ -239,15 +276,15 @@ void StepStrip::paint (juce::Graphics& g)
     {
         auto cell = juce::Rectangle<float> ((float) i * w, 0.0f, w, (float) getHeight()).reduced (1.5f, 0.0f);
         const bool on = hasLock[(size_t) i];
-        g.setColour (on ? juce::Colour (accentWarm).withAlpha (0.35f)
-                        : juce::Colour (i % 4 == 0 ? 0xff1d2331 : 0xff11151d));
-        g.fillRoundedRectangle (cell, 4.0f);
+        g.setColour (on ? juce::Colour (Theme::fill)
+                        : juce::Colour (i % 4 == 0 ? Theme::raised : Theme::well));
+        g.fillRoundedRectangle (cell, cell.getWidth() * 0.5f);
         if (i == selected)
         {
-            g.setColour (juce::Colour (accent));
-            g.drawRoundedRectangle (cell.reduced (0.5f), 4.0f, 1.5f);
+            g.setColour (juce::Colour (Theme::ink));
+            g.drawRoundedRectangle (cell.reduced (0.75f), cell.getWidth() * 0.5f, 1.5f);
         }
-        g.setColour (on ? juce::Colour (textMain) : juce::Colour (textMuted));
+        g.setColour (on ? juce::Colour (Theme::ink) : juce::Colour (Theme::textFaint));
         g.drawText (juce::String (i + 1), cell, juce::Justification::centred);
     }
 }
@@ -273,20 +310,27 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     juce::Typeface::clearTypefaceCache();
     setLookAndFeel (&lookAndFeel.getObject());
 
-    brandLabel.setText ("CHAIN REACTION", juce::dontSendNotification);
-    brandLabel.setFont (juce::FontOptions (24.0f).withStyle ("Bold"));
+    brandLabel.setText ("REFRACTOR", juce::dontSendNotification);
+    brandLabel.setFont (Theme::caption (15.0f, true).withExtraKerningFactor (0.28f));
     brandLabel.setColour (juce::Label::textColourId, juce::Colour (textMain));
     addAndMakeVisible (brandLabel);
 
     subtitleLabel.setText ("Probabilistic drum graph", juce::dontSendNotification);
-    subtitleLabel.setFont (juce::FontOptions (12.0f));
+    subtitleLabel.setFont (juce::FontOptions (9.5f));
     subtitleLabel.setColour (juce::Label::textColourId, juce::Colour (textMuted));
     addAndMakeVisible (subtitleLabel);
 
     addAndMakeVisible (viewTabs);
     viewTabs.onChange = [this] (int index)
     {
-        setEditorView ((EditorView) juce::jlimit (0, 4, index), true);
+        const auto view = (EditorView) juce::jlimit (0, 4, index);
+        const bool overlay = editorView == EditorView::mixer || editorView == EditorView::modMatrix;
+        if (overlay && (view == editorView || view == lastPlayView))
+        {
+            setEditorView (lastPlayView, false);
+            return;
+        }
+        setEditorView (view, true);
     };
 
     addAndMakeVisible (graph);
@@ -294,21 +338,37 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     addChildComponent (mixer);
     addChildComponent (modMatrix);
 
-    sectionMachine.setText ("MACHINE", juce::dontSendNotification);
-    sectionMachine.setFont (juce::FontOptions (11.0f).withStyle ("Bold"));
-    sectionMachine.setColour (juce::Label::textColourId, juce::Colour (accentCool));
+    sectionMachine.setText ("Machine", juce::dontSendNotification);
+    sectionMachine.setFont (Theme::caption (11.0f));
+    sectionMachine.setColour (juce::Label::textColourId, juce::Colour (textMuted));
+    sectionMachine.setBorderSize ({ 0, 2, 0, 0 });
     addAndMakeVisible (sectionMachine);
 
     inspectorTitle.setText ("Inspector", juce::dontSendNotification);
-    inspectorTitle.setFont (juce::FontOptions (14.0f).withStyle ("Bold"));
+    inspectorTitle.setFont (Theme::caption (13.0f));
     inspectorTitle.setColour (juce::Label::textColourId, juce::Colour (textMain));
+    inspectorTitle.setBorderSize ({ 0, 2, 0, 0 });
     addAndMakeVisible (inspectorTitle);
 
-    inspectorHint.setFont (juce::FontOptions (12.0f));
+    inspectorHint.setFont (juce::FontOptions (10.5f));
+    inspectorHint.setBorderSize ({ 0, 2, 0, 0 });
     inspectorHint.setColour (juce::Label::textColourId, juce::Colour (textMuted));
     addAndMakeVisible (inspectorHint);
+    auditionButton.setClickingTogglesState (true);
+    auditionButton.setTooltip ("Pulse the selected module while you sculpt it");
+    styleButton (auditionButton, juce::Colour (accentCool));
+    addAndMakeVisible (auditionButton);
+    auditionButton.setVisible (false);
+    auditionButton.onClick = [this]
+    {
+        auditionTick = 0;
+        if (auditionButton.getToggleState() && inspectNodeId.isNotEmpty())
+            proc.getEngine().auditionNode (inspectNodeId);
+    };
 
     styleButton (playButton, juce::Colour (accent));
+    playButton.setColour (juce::TextButton::buttonColourId, juce::Colour (Theme::ink));
+    playButton.setColour (juce::TextButton::textColourOffId, juce::Colour (Theme::bg));
     styleButton (lockButton, juce::Colour (accentWarm));
     styleButton (randomizeButton, juce::Colour (accentCool));
     styleButton (paletteButton, juce::Colour (0xffffc857));
@@ -320,9 +380,6 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     styleButton (resetEnvButton, juce::Colour (textMuted));
     for (auto* b : { &playButton, &lockButton, &randomizeButton, &paletteButton, &saveButton, &loadButton, &deleteButton })
         addAndMakeVisible (*b);
-
-    reverseToggle.setColour (juce::ToggleButton::textColourId, juce::Colour (textMain));
-    reverseToggle.setColour (juce::ToggleButton::tickColourId, juce::Colour (accent));
 
     styleCombo (presetBox);
     styleCombo (addKindBox);
@@ -436,6 +493,7 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     };
     setPercent (damageSlider.getSlider());
     setPercent (glueSlider.getSlider());
+    setPercent (tapeGritSlider.getSlider());
     auto& out = outputSlider.getSlider();
     out.setRange (0.0, 1.0, 0.01);
     out.textFromValueFunction = [] (double v)
@@ -448,7 +506,7 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
                      &dropoutSlider, &tapeSlider, &throwSlider, &halfSlider,
                      &delayFeedbackSlider, &delayToneSlider, &delayDubSlider, &delayMixSlider,
                      &reverbSizeSlider, &reverbDampSlider, &reverbWidthSlider, &reverbMixSlider,
-                     &masterFilterSlider, &damageSlider, &glueSlider, &outputSlider })
+                     &masterFilterSlider, &damageSlider, &glueSlider, &tapeGritSlider, &outputSlider })
     {
         addChildComponent (*s);
         s->getSlider().onValueChange = [this] { pushSettings(); };
@@ -461,12 +519,15 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     swingGridCombo.getCombo().onChange = [this] { pushSettings(); };
 
     sectionNeural.setText ("NEURAL", juce::dontSendNotification);
-    sectionNeural.setFont (juce::FontOptions (11.0f).withStyle ("Bold"));
-    sectionNeural.setColour (juce::Label::textColourId, juce::Colour (accentCool));
+    sectionNeural.setText ("Neural", juce::dontSendNotification);
+    sectionNeural.setFont (Theme::caption (11.0f));
+    sectionNeural.setColour (juce::Label::textColourId, juce::Colour (textMuted));
+    sectionNeural.setBorderSize ({ 0, 2, 0, 0 });
     addChildComponent (sectionNeural);
 
     for (auto* s : { &neuralLearnSlider, &neuralDecaySlider, &neuralThreshSlider, &neuralRefractorySlider,
-                     &neuralInhibitSlider, &neuralDensitySlider, &neuralExploreSlider, &neuralMetricSlider })
+                     &neuralInhibitSlider, &neuralDensitySlider, &neuralExploreSlider, &neuralMetricSlider,
+                     &neuralToneDriftSlider })
     {
         setPercent (s->getSlider());
         addChildComponent (*s);
@@ -477,6 +538,7 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     resetNeuralButton.onClick = [this]
     {
         proc.getEngine().resetNeuralState();
+        refreshInspectorFromEngine();
         graph.repaint();
     };
 
@@ -489,6 +551,37 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
 
     for (int i = 0; i < (int) DrumKind::count; ++i)
         kindCombo.getCombo().addItem (drumKindName ((DrumKind) i), i + 1);
+
+    // Id 1 = Off; synth kinds use id kind + 2 (samples can't be a layer).
+    layerKindCombo.getCombo().addItem ("Off", 1);
+    for (int i = 0; i < (int) DrumKind::count; ++i)
+        if ((DrumKind) i != DrumKind::sample)
+            layerKindCombo.getCombo().addItem (drumKindName ((DrumKind) i), i + 2);
+    addChildComponent (layerKindCombo);
+    layerKindCombo.getCombo().onChange = [this] { applyNodeFromUi(); };
+
+    setPercent (layerLevelSlider.getSlider());
+    setSemis (layerPitchSlider.getSlider(), -24.0, 24.0);
+    layerPitchSlider.getSlider().setDoubleClickReturnValue (true, 0.0);
+    auto& ld = layerDecaySlider.getSlider();
+    ld.setRange (0.25, 3.0, 0.01);
+    ld.setSkewFactorFromMidPoint (1.0);
+    ld.setDoubleClickReturnValue (true, 1.0);
+    ld.textFromValueFunction = [] (double v) { return juce::String (v, 2) + "x"; };
+    ld.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue(); };
+    for (auto* s : { &layerLevelSlider, &layerPitchSlider, &layerDecaySlider })
+    {
+        addChildComponent (*s);
+        s->getSlider().onValueChange = [this] { applyNodeFromUi(); };
+    }
+
+    layerHint.setText ("Stack a second synth voice on this module. It fires with every hit, "
+                       "shares tone and FX, and keeps its own envelope. Try Blip + Texture, or a Sub under a sample.",
+                       juce::dontSendNotification);
+    layerHint.setFont (juce::FontOptions (11.0f));
+    layerHint.setColour (juce::Label::textColourId, juce::Colour (textMuted));
+    layerHint.setJustificationType (juce::Justification::topLeft);
+    addChildComponent (layerHint);
     rollModeCombo.getCombo().addItemList ({ "Off", "Roll", "Burst", "Stutter", "Speed up", "Slow down" }, 1);
 
     setPercent (gainSlider.getSlider());
@@ -500,6 +593,58 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     setPercent (toneSlider.getSlider());
     setPercent (snapSlider.getSlider());
     setPercent (colorSlider.getSlider());
+    setPercent (grainSlider.getSlider());
+    setPercent (spraySlider.getSlider());
+    setPercent (freezeSlider.getSlider());
+    setPercent (bassSineSlider.getSlider());
+    setPercent (bassWobbleSlider.getSlider());
+    setPercent (bassRateSlider.getSlider());
+    setPercent (bassShapeSlider.getSlider());
+    {
+        auto& s = bassFmRatioSlider.getSlider();
+        s.setRange (0.5, 4.0, 0.01);
+        s.setSkewFactorFromMidPoint (2.0);
+        s.setDoubleClickReturnValue (true, 2.0);
+        s.textFromValueFunction = [] (double v) { return juce::String (v, 2) + "x"; };
+        s.valueFromTextFunction = [] (const juce::String& t) { return t.retainCharacters ("0123456789.").getDoubleValue(); };
+    }
+    setPercent (bassFmIndexSlider.getSlider());
+    setPercent (bassFmDecaySlider.getSlider());
+    setPercent (bassOttSlider.getSlider());
+    setPercent (bassGritSlider.getSlider());
+    setPercent (bassFilterSlider.getSlider());
+
+    for (auto* s : { &bassSineSlider, &bassWobbleSlider, &bassRateSlider, &bassShapeSlider,
+                     &bassFmRatioSlider, &bassFmIndexSlider, &bassFmDecaySlider,
+                     &bassOttSlider, &bassGritSlider, &bassFilterSlider })
+        addChildComponent (*s);
+
+    styleButton (randomizeBassButton, juce::Colour (0xffffc857));
+    randomizeBassButton.setTooltip ("Cycle Sub through dubby sine, pressure, dirty, filtered, wobble, growl");
+    addChildComponent (randomizeBassButton);
+    randomizeBassButton.onClick = [this]
+    {
+        if (inspectNodeId.isEmpty()) return;
+        for (auto n : proc.getEngine().getNodes())
+        {
+            if (n.id != inspectNodeId) continue;
+            const auto name = applyBassFlavor (n, n.bass.flavor + 1);
+            proc.getEngine().updateNode (n);
+            showNodeInspector (n);
+            inspectorHint.setText (ui ("Bass · ") + name, juce::dontSendNotification);
+            if (auditionButton.getToggleState())
+                proc.getEngine().auditionNode (n.id);
+            graph.repaint();
+            break;
+        }
+    };
+
+    bassHint.setText ("Dubby sine is the baseline. FM ratio/index add metal and punch; decay lets it settle back to sine. Dice bass cycles flavors.",
+                      juce::dontSendNotification);
+    bassHint.setFont (juce::FontOptions (11.0f));
+    bassHint.setColour (juce::Label::textColourId, juce::Colour (textMuted));
+    bassHint.setJustificationType (juce::Justification::topLeft);
+    addChildComponent (bassHint);
     setPercent (sampleStartSlider.getSlider(), 0.0, 0.99);
     setPercent (sampleEndSlider.getSlider(), 0.01, 1.0);
     setPercent (sampleFadeInSlider.getSlider(), 0.0, 0.49);
@@ -576,6 +721,10 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     }
 
     for (auto* s : { &gainSlider, &pitchSlider, &rollSlider, &seedSlider, &toneSlider, &snapSlider, &colorSlider,
+                     &grainSlider, &spraySlider, &freezeSlider,
+                     &bassSineSlider, &bassWobbleSlider, &bassRateSlider, &bassShapeSlider,
+                     &bassFmRatioSlider, &bassFmIndexSlider, &bassFmDecaySlider,
+                     &bassOttSlider, &bassGritSlider, &bassFilterSlider,
                      &sampleStartSlider, &sampleEndSlider, &sampleFadeInSlider, &sampleFadeOutSlider,
                      &attackSlider, &holdSlider, &decaySlider, &sustainSlider, &gateSlider,
                      &releaseSlider, &curveSlider, &pitchEnvSlider, &pitchEnvTimeSlider, &cutoffSlider,
@@ -750,20 +899,19 @@ ChainReactionAudioProcessorEditor::~ChainReactionAudioProcessorEditor()
         juce::LookAndFeel::setDefaultLookAndFeel (nullptr);
 }
 
-void ChainReactionAudioProcessorEditor::styleButton (juce::TextButton& button, juce::Colour accentColour)
+void ChainReactionAudioProcessorEditor::styleButton (juce::TextButton& button, juce::Colour role)
 {
-    button.setColour (juce::TextButton::buttonColourId, juce::Colour (panel));
-    button.setColour (juce::TextButton::textColourOffId, accentColour);
-    button.setColour (juce::TextButton::buttonOnColourId, accentColour.withAlpha (0.25f));
-    button.setColour (juce::TextButton::textColourOnId, accentColour);
+    // Monochrome: the role colour only decides primary vs. quiet text.
+    const bool quiet = role == juce::Colour (textMuted);
+    button.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    button.setColour (juce::TextButton::textColourOffId, juce::Colour (quiet ? textMuted : textMain));
+    button.setColour (juce::TextButton::buttonOnColourId, juce::Colour (Theme::ink));
+    button.setColour (juce::TextButton::textColourOnId, juce::Colour (Theme::bg));
 }
 
 void ChainReactionAudioProcessorEditor::styleCombo (juce::ComboBox& box)
 {
-    box.setColour (juce::ComboBox::backgroundColourId, juce::Colour (panel));
-    box.setColour (juce::ComboBox::outlineColourId, juce::Colour (stroke));
-    box.setColour (juce::ComboBox::textColourId, juce::Colour (textMain));
-    box.setColour (juce::ComboBox::arrowColourId, juce::Colour (textMuted));
+    box.setColour (juce::ComboBox::backgroundColourId, juce::Colours::transparentBlack);
 }
 
 //==============================================================================
@@ -793,6 +941,7 @@ void ChainReactionAudioProcessorEditor::pushSettings()
     m.reverbMix = (float) reverbMixSlider.getSlider().getValue();
     m.filter = (float) masterFilterSlider.getSlider().getValue();
     m.glue = (float) glueSlider.getSlider().getValue();
+    m.tape = (float) tapeGritSlider.getSlider().getValue();
     m.output = (float) outputSlider.getSlider().getValue();
 
     auto& nn = s.neural;
@@ -804,6 +953,7 @@ void ChainReactionAudioProcessorEditor::pushSettings()
     nn.density = (float) neuralDensitySlider.getSlider().getValue();
     nn.explore = (float) neuralExploreSlider.getSlider().getValue();
     nn.metric = (float) neuralMetricSlider.getSlider().getValue();
+    nn.toneDrift = (float) neuralToneDriftSlider.getSlider().getValue();
 
     s.locked = lockButton.getToggleState();
     proc.getEngine().setSettings (s);
@@ -836,6 +986,7 @@ void ChainReactionAudioProcessorEditor::syncFromEngine()
     reverbMixSlider.getSlider().setValue (m.reverbMix, n);
     masterFilterSlider.getSlider().setValue (m.filter, n);
     glueSlider.getSlider().setValue (m.glue, n);
+    tapeGritSlider.getSlider().setValue (m.tape, n);
     outputSlider.getSlider().setValue (m.output, n);
 
     lockButton.setToggleState (s.locked, n);
@@ -850,6 +1001,7 @@ void ChainReactionAudioProcessorEditor::syncFromEngine()
     neuralDensitySlider.getSlider().setValue (s.neural.density, n);
     neuralExploreSlider.getSlider().setValue (s.neural.explore, n);
     neuralMetricSlider.getSlider().setValue (s.neural.metric, n);
+    neuralToneDriftSlider.getSlider().setValue (s.neural.toneDrift, n);
 
     if (editorView != EditorView::modMatrix && editorView != EditorView::mixer)
     {
@@ -879,6 +1031,8 @@ void ChainReactionAudioProcessorEditor::showPaletteMenu()
 {
     juce::PopupMenu menu;
     const auto names = Palettes::names();
+    menu.addItem (1000, "Randomize palette");
+    menu.addSeparator();
     for (int i = 0; i < names.size(); ++i)
     {
         const auto desc = Palettes::description (names[i]);
@@ -888,11 +1042,24 @@ void ChainReactionAudioProcessorEditor::showPaletteMenu()
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&paletteButton),
                         [this, names] (int result)
                         {
-                            if (result <= 0 || result > names.size())
+                            juce::String name;
+                            if (result == 1000)
+                            {
+                                if (names.isEmpty())
+                                    return;
+                                int idx = juce::Random::getSystemRandom().nextInt (names.size());
+                                if (names.size() > 1 && names[idx] == lastPalette)
+                                    idx = (idx + 1) % names.size();
+                                name = names[idx];
+                            }
+                            else if (result > 0 && result <= names.size())
+                                name = names[result - 1];
+                            else
                                 return;
-                            const auto name = names[result - 1];
+
                             if (! proc.getEngine().applyPalette (name))
                                 return;
+                            lastPalette = name;
                             syncFromEngine();
                             refreshInspectorFromEngine();
                             mixer.refresh();
@@ -907,6 +1074,18 @@ void ChainReactionAudioProcessorEditor::showRandomizeMenu()
     juce::PopupMenu menu;
     menu.addItem (1, "Randomize Everything");
     menu.addItem (2, "Randomize Selected");
+    {
+        juce::PopupMenu dna, dnaOne;
+        const auto families = soundDnaFamilyNames();
+        for (int i = 0; i < families.size(); ++i)
+        {
+            dna.addItem (100 + i, families[i]);
+            dnaOne.addItem (200 + i, families[i], inspectNodeId.isNotEmpty());
+        }
+        dna.addSeparator();
+        dna.addSubMenu ("Selected module only", dnaOne, inspectNodeId.isNotEmpty());
+        menu.addSubMenu ("Sound DNA (mutate in family)", dna);
+    }
     menu.addSeparator();
     menu.addItem (10, "Pattern (wires / steps)", true, randomizeOptions.pattern);
     menu.addItem (11, "Sound (tone / pitch / gain)", true, randomizeOptions.sound);
@@ -934,6 +1113,19 @@ void ChainReactionAudioProcessorEditor::showRandomizeMenu()
                                 applyRandomize (randomizeOptions);
                                 return;
                             }
+                            if ((result >= 100 && result < 100 + (int) SoundDnaFamily::count)
+                                || (result >= 200 && result < 200 + (int) SoundDnaFamily::count))
+                            {
+                                const bool one = result >= 200;
+                                const auto family = (SoundDnaFamily) (result - (one ? 200 : 100));
+                                proc.getEngine().mutateSoundDna (family, 0.6f, one ? inspectNodeId : juce::String());
+                                syncFromEngine();
+                                refreshInspectorFromEngine();
+                                graph.repaint();
+                                inspectorHint.setText (ui ("Sound DNA · ") + soundDnaFamilyNames()[(int) family],
+                                                       juce::dontSendNotification);
+                                return;
+                            }
 
                             switch (result)
                             {
@@ -956,6 +1148,8 @@ void ChainReactionAudioProcessorEditor::showRandomizeMenu()
 void ChainReactionAudioProcessorEditor::setEditorView (EditorView view, bool pushPlaybackMode)
 {
     editorView = view;
+    if (view != EditorView::mixer && view != EditorView::modMatrix)
+        lastPlayView = view;
     viewTabs.setSelected ((int) view);
 
     if (view == EditorView::modMatrix)
@@ -1069,6 +1263,14 @@ void ChainReactionAudioProcessorEditor::showNodeInspector (const DrumNode& node)
         hint = ui ("Sample module · drop audio on it or click Load sample");
     else if (node.useSample)
         hint = ui ("Sample · ") + node.sampleName;
+    else if (node.kind == DrumKind::texture)
+        hint = ui ("Texture cloud · grain length, spray, freeze");
+    else if (node.kind == DrumKind::sub)
+    {
+        const auto flavors = bassFlavorNames();
+        const int fi = juce::jlimit (0, flavors.size() - 1, node.bass.flavor);
+        hint = ui ("Bass · ") + flavors[fi] + ui (" · dice to cycle");
+    }
     inspectorHint.setText (hint, juce::dontSendNotification);
 
     const auto n = juce::dontSendNotification;
@@ -1081,6 +1283,25 @@ void ChainReactionAudioProcessorEditor::showNodeInspector (const DrumNode& node)
     toneSlider.getSlider().setValue (node.tone.tone, n);
     snapSlider.getSlider().setValue (node.tone.snap, n);
     colorSlider.getSlider().setValue (node.tone.color, n);
+    layerKindCombo.getCombo().setSelectedId (node.layer.on ? (int) node.layer.kind + 2 : 1, n);
+    layerLevelSlider.getSlider().setValue (node.layer.level, n);
+    layerPitchSlider.getSlider().setValue (node.layer.pitch, n);
+    layerDecaySlider.getSlider().setValue (node.layer.decay, n);
+    for (auto* s : { &layerLevelSlider, &layerPitchSlider, &layerDecaySlider })
+        s->setEnabled (node.layer.on);
+    grainSlider.getSlider().setValue (node.cloud.grain, n);
+    spraySlider.getSlider().setValue (node.cloud.spray, n);
+    freezeSlider.getSlider().setValue (node.cloud.freeze, n);
+    bassSineSlider.getSlider().setValue (node.bass.sine, n);
+    bassWobbleSlider.getSlider().setValue (node.bass.wobble, n);
+    bassRateSlider.getSlider().setValue (node.bass.wobbleRate, n);
+    bassShapeSlider.getSlider().setValue (node.bass.wobbleShape, n);
+    bassFmRatioSlider.getSlider().setValue (node.bass.fmRatio, n);
+    bassFmIndexSlider.getSlider().setValue (node.bass.fmIndex, n);
+    bassFmDecaySlider.getSlider().setValue (node.bass.fmDecay, n);
+    bassOttSlider.getSlider().setValue (node.bass.ott, n);
+    bassGritSlider.getSlider().setValue (node.bass.grit, n);
+    bassFilterSlider.getSlider().setValue (node.bass.filter, n);
     sampleStartSlider.getSlider().setValue (node.sampleStart, n);
     sampleEndSlider.getSlider().setValue (node.sampleEnd, n);
     sampleFadeInSlider.getSlider().setValue (node.sampleFadeIn, n);
@@ -1192,6 +1413,30 @@ void ChainReactionAudioProcessorEditor::applyNodeFromUi()
         n.tone.tone = (float) toneSlider.getSlider().getValue();
         n.tone.snap = (float) snapSlider.getSlider().getValue();
         n.tone.color = (float) colorSlider.getSlider().getValue();
+        n.cloud.grain = (float) grainSlider.getSlider().getValue();
+        n.cloud.spray = (float) spraySlider.getSlider().getValue();
+        n.cloud.freeze = (float) freezeSlider.getSlider().getValue();
+        n.bass.sine = (float) bassSineSlider.getSlider().getValue();
+        n.bass.wobble = (float) bassWobbleSlider.getSlider().getValue();
+        n.bass.wobbleRate = (float) bassRateSlider.getSlider().getValue();
+        n.bass.wobbleShape = (float) bassShapeSlider.getSlider().getValue();
+        n.bass.fmRatio = (float) bassFmRatioSlider.getSlider().getValue();
+        n.bass.fmIndex = (float) bassFmIndexSlider.getSlider().getValue();
+        n.bass.fmDecay = (float) bassFmDecaySlider.getSlider().getValue();
+        n.bass.ott = (float) bassOttSlider.getSlider().getValue();
+        n.bass.grit = (float) bassGritSlider.getSlider().getValue();
+        n.bass.filter = (float) bassFilterSlider.getSlider().getValue();
+        {
+            const int layerId = layerKindCombo.getCombo().getSelectedId();
+            n.layer.on = layerId >= 2;
+            if (n.layer.on)
+                n.layer.kind = (DrumKind) (layerId - 2);
+            n.layer.level = (float) layerLevelSlider.getSlider().getValue();
+            n.layer.pitch = (float) layerPitchSlider.getSlider().getValue();
+            n.layer.decay = (float) layerDecaySlider.getSlider().getValue();
+            for (auto* s : { &layerLevelSlider, &layerPitchSlider, &layerDecaySlider })
+                s->setEnabled (n.layer.on);
+        }
         n.sampleStart = (float) sampleStartSlider.getSlider().getValue();
         n.sampleEnd = (float) sampleEndSlider.getSlider().getValue();
         n.sampleFadeIn = (float) sampleFadeInSlider.getSlider().getValue();
@@ -1336,7 +1581,7 @@ void ChainReactionAudioProcessorEditor::saveUserPreset()
 {
     auto patch = proc.getEngine().getPatch();
     const auto suggest = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                             .getChildFile ("Chain Reaction")
+                             .getChildFile ("Refractor")
                              .getChildFile (patch.name.isNotEmpty() ? patch.name + ".crpatch" : "My Patch.crpatch");
     suggest.getParentDirectory().createDirectory();
 
@@ -1358,7 +1603,7 @@ void ChainReactionAudioProcessorEditor::saveUserPreset()
 void ChainReactionAudioProcessorEditor::loadUserPreset()
 {
     const auto start = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory)
-                           .getChildFile ("Chain Reaction");
+                           .getChildFile ("Refractor");
     fileChooser = std::make_unique<juce::FileChooser> ("Load preset", start, "*.crpatch");
     fileChooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                               [this] (const juce::FileChooser& fc)
@@ -1386,6 +1631,7 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
     const int tab = moduleTabs.getSelected();
 
     moduleTabs.setVisible (node);
+    auditionButton.setVisible (node);
 
     const bool hasSample = node && [&]()
     {
@@ -1394,8 +1640,19 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
         return false;
     }();
 
+    DrumKind inspectKind = DrumKind::kick;
+    for (const auto& n : proc.getEngine().getNodes())
+        if (n.id == inspectNodeId) { inspectKind = n.kind; break; }
+    const bool texture = node && ! hasSample && inspectKind == DrumKind::texture;
+    const bool bass = node && ! hasSample && inspectKind == DrumKind::sub;
+
     const std::vector<juce::Component*> sound { &kindCombo, &rollModeCombo, &gainSlider, &pitchSlider, &rollSlider,
                                                 &seedSlider, &toneSlider, &snapSlider, &colorSlider,
+                                                &grainSlider, &spraySlider, &freezeSlider,
+                                                &bassSineSlider, &bassWobbleSlider, &bassRateSlider, &bassShapeSlider,
+                                                &bassFmRatioSlider, &bassFmIndexSlider, &bassFmDecaySlider,
+                                                &bassOttSlider, &bassGritSlider, &bassFilterSlider,
+                                                &randomizeBassButton, &bassHint,
                                                 &toneShape, &sampleWave,
                                                 &sampleStartSlider, &sampleEndSlider, &sampleFadeInSlider, &sampleFadeOutSlider,
                                                 &reverseToggle, &loadSampleButton, &clearSampleButton };
@@ -1414,6 +1671,14 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
     for (auto* c : sound)    c->setVisible (node && tab == 0);
     seedSlider.setVisible (node && tab == 0 && ! seq);
     toneShape.setVisible (node && tab == 0 && ! hasSample);
+    grainSlider.setVisible (texture && tab == 0);
+    spraySlider.setVisible (texture && tab == 0);
+    freezeSlider.setVisible (texture && tab == 0);
+    for (auto* c : std::initializer_list<juce::Component*> { &bassSineSlider, &bassWobbleSlider, &bassRateSlider,
+                                                             &bassShapeSlider, &bassFmRatioSlider, &bassFmIndexSlider,
+                                                             &bassFmDecaySlider, &bassOttSlider, &bassGritSlider,
+                                                             &bassFilterSlider, &randomizeBassButton, &bassHint })
+        c->setVisible (bass && tab == 0);
     sampleWave.setVisible (node && tab == 0 && hasSample);
     sampleStartSlider.setVisible (node && tab == 0 && hasSample);
     sampleEndSlider.setVisible (node && tab == 0 && hasSample);
@@ -1426,6 +1691,9 @@ void ChainReactionAudioProcessorEditor::updateInspectorVisibility()
     for (auto* c : feel)     c->setVisible (node && tab == 3);
     // Reaction step-locks live in the inspector; sequencer step locks edit in the grid.
     for (auto* c : locks)    c->setVisible (node && tab == 4 && ! seq);
+    for (auto* c : std::initializer_list<juce::Component*> { &layerKindCombo, &layerLevelSlider, &layerPitchSlider,
+                                                             &layerDecaySlider, &layerHint })
+        c->setVisible (node && tab == 5);
     if (node && tab == 4 && seq)
         stepLockHint.setVisible (true);
     for (auto* c : std::initializer_list<juce::Component*> { &chanceSlider, &wireDelaySlider, &wireLockHint,
@@ -1443,7 +1711,8 @@ void ChainReactionAudioProcessorEditor::updateBottomVisibility()
     resetNeuralButton.setVisible (neural);
 
     for (auto* c : { &neuralLearnSlider, &neuralDecaySlider, &neuralThreshSlider, &neuralRefractorySlider,
-                     &neuralInhibitSlider, &neuralDensitySlider, &neuralExploreSlider, &neuralMetricSlider })
+                     &neuralInhibitSlider, &neuralDensitySlider, &neuralExploreSlider, &neuralMetricSlider,
+                     &neuralToneDriftSlider })
         c->setVisible (neural);
 
     const int tab = globalTabs.getSelected();
@@ -1453,7 +1722,7 @@ void ChainReactionAudioProcessorEditor::updateBottomVisibility()
         c->setVisible (! neural && tab == 1);
     for (auto* c : std::initializer_list<juce::Component*> { &reverbSizeSlider, &reverbDampSlider, &reverbWidthSlider, &reverbMixSlider })
         c->setVisible (! neural && tab == 2);
-    for (auto* c : std::initializer_list<juce::Component*> { &masterFilterSlider, &damageSlider, &glueSlider, &outputSlider })
+    for (auto* c : std::initializer_list<juce::Component*> { &masterFilterSlider, &damageSlider, &glueSlider, &tapeGritSlider, &outputSlider })
         c->setVisible (! neural && tab == 3);
 }
 
@@ -1462,57 +1731,63 @@ void ChainReactionAudioProcessorEditor::timerCallback()
     playButton.setButtonText (proc.getEngine().isPlaying() ? "Stop" : "Play");
     if (editorView == EditorView::neural)
         graph.repaint();
+
+    if (auditionButton.getToggleState() && inspectNodeId.isNotEmpty())
+    {
+        if (++auditionTick >= 6)
+        {
+            auditionTick = 0;
+            proc.getEngine().auditionNode (inspectNodeId);
+        }
+    }
+    else
+        auditionTick = 0;
+}
+
+int ChainReactionAudioProcessorEditor::bottomHeightNow() const
+{
+    return editorView == EditorView::neural ? neuralBottomHeight : bottomHeight;
 }
 
 juce::Rectangle<int> ChainReactionAudioProcessorEditor::bottomBounds() const
 {
-    return getLocalBounds().reduced (14).removeFromBottom (bottomHeight);
+    return getLocalBounds().reduced (14).removeFromBottom (bottomHeightNow());
 }
 
 juce::Rectangle<int> ChainReactionAudioProcessorEditor::inspectorBounds() const
 {
     auto r = getLocalBounds().reduced (14);
-    r.removeFromTop (54);
-    r.removeFromBottom (bottomHeight + 10);
+    r.removeFromTop (50);
+    r.removeFromBottom (bottomHeightNow() + 10);
     return r.removeFromRight (inspectorWidth);
 }
 
 juce::Rectangle<int> ChainReactionAudioProcessorEditor::bodyBounds() const
 {
     auto body = getLocalBounds().reduced (14);
-    body.removeFromTop (54);
-    body.removeFromBottom (bottomHeight + 10);
+    body.removeFromTop (50);
+    body.removeFromBottom (bottomHeightNow() + 10);
     body.removeFromRight (inspectorWidth + 10);
     return body;
 }
 
 void ChainReactionAudioProcessorEditor::paint (juce::Graphics& g)
 {
-    g.setGradientFill (juce::ColourGradient (juce::Colour (bgTop), 0, 0,
-                                             juce::Colour (bgBot), 0, (float) getHeight(), false));
-    g.fillAll();
-
-    g.setColour (juce::Colour (accent));
-    g.fillRect (0, 0, getWidth(), 2);
+    g.fillAll (juce::Colour (Theme::bg));
 
     for (auto area : { bottomBounds(), inspectorBounds() })
-    {
-        g.setColour (juce::Colour (panel));
-        g.fillRoundedRectangle (area.toFloat(), 14.0f);
-        g.setColour (juce::Colour (stroke));
-        g.drawRoundedRectangle (area.toFloat().reduced (0.5f), 14.0f, 1.0f);
-    }
+        Theme::drawCard (g, area.toFloat(), 18.0f);
 
-    auto bottom = bottomBounds().reduced (16, 12);
+    auto bottom = bottomBounds().reduced (18, 14);
     const int machineW = juce::roundToInt (bottom.getWidth() * 0.42f);
-    g.setColour (juce::Colour (stroke));
-    g.drawVerticalLine (bottom.getX() + machineW + 8, (float) bottom.getY(), (float) bottom.getBottom());
+    g.setColour (juce::Colour (Theme::hairline));
+    g.drawVerticalLine (bottom.getX() + machineW + 8, (float) bottom.getY() + 4.0f, (float) bottom.getBottom() - 4.0f);
 
     if (inspectNodeId.isEmpty() && inspectWireId.isEmpty())
     {
-        auto tips = inspectorBounds().reduced (18).withTrimmedTop (60);
+        auto tips = inspectorBounds().reduced (20).withTrimmedTop (60);
         g.setColour (juce::Colour (textMuted));
-        g.setFont (juce::FontOptions (12.0f));
+        g.setFont (juce::FontOptions (11.0f));
         if (editorView == EditorView::modMatrix)
             g.drawFittedText ("Four LFOs free-run or sync to tempo.\n\n"
                               "Add mappings to route any LFO into module, wire, or global parameters — decay, chance, filter, swing, and more.\n\n"
@@ -1536,8 +1811,9 @@ void ChainReactionAudioProcessorEditor::paint (juce::Graphics& g)
             g.drawFittedText ("Same modules and wires — the net learns which paths to favor.\n\n"
                               "Glow = activation. Wire labels show neural weight.\n\n"
                               "At most one or two hits per step, with refractory gaps so it stays rhythmic.\n\n"
-                              "Lock freezes learning. Reset memory clears activation.\n\n"
-                              "Density low = sparse. Metric feel favors downbeats for kicks.",
+                              "Lock freezes learning. Reset memory clears activation and drifted tone.\n\n"
+                              "Density low = sparse. Metric feel favors downbeats for kicks.\n\n"
+                              "Tone drift lets firing pull each module's color and cutoff toward its sender.",
                               tips.removeFromTop (300), juce::Justification::topLeft, 18);
         else
             g.drawFittedText ("Click a module to shape its sound, envelope and effects.\n\n"
@@ -1548,9 +1824,6 @@ void ChainReactionAudioProcessorEditor::paint (juce::Graphics& g)
                               tips.removeFromTop (300), juce::Justification::topLeft, 20);
     }
 
-    g.setColour (juce::Colour (accentCool));
-    g.setFont (juce::FontOptions (10.0f).withStyle ("Bold"));
-    g.drawText (ui ("VST3  ·  AU  ·  STANDALONE"), getWidth() - 200, 8, 186, 14, juce::Justification::centredRight);
 }
 
 void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> area)
@@ -1574,8 +1847,10 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
     };
 
     auto r = area.reduced (16, 14);
-    inspectorTitle.setBounds (r.removeFromTop (20));
-    inspectorHint.setBounds (r.removeFromTop (20));
+    auto titleRow = r.removeFromTop (22);
+    auditionButton.setBounds (titleRow.removeFromRight (52));
+    inspectorTitle.setBounds (titleRow.withTrimmedRight (8));
+    inspectorHint.setBounds (r.removeFromTop (18));
     r.removeFromTop (8);
 
     if (inspectWireId.isNotEmpty())
@@ -1600,8 +1875,16 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
         case 0:
         {
             bool hasSample = false;
+            bool isTexture = false;
+            bool isBass = false;
             for (const auto& n : proc.getEngine().getNodes())
-                if (n.id == inspectNodeId) { hasSample = n.useSample; break; }
+                if (n.id == inspectNodeId)
+                {
+                    hasSample = n.useSample;
+                    isTexture = n.kind == DrumKind::texture;
+                    isBass = n.kind == DrumKind::sub;
+                    break;
+                }
 
             layoutRows (r, { { &kindCombo, &rollModeCombo }, { &gainSlider, &pitchSlider },
                              { &rollSlider, &seedSlider } }, rowH);
@@ -1621,6 +1904,19 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
                 toneShape.setBounds (r.removeFromTop (118));
                 r.removeFromTop (8);
                 layoutRows (r, { { &toneSlider, &snapSlider }, { &colorSlider, nullptr } }, rowH);
+                if (isTexture)
+                    layoutRows (r, { { &grainSlider, &spraySlider }, { &freezeSlider, nullptr } }, rowH);
+                if (isBass)
+                {
+                    bassHint.setBounds (r.removeFromTop (36));
+                    r.removeFromTop (4);
+                    layoutRows (r, { { &bassSineSlider, &bassWobbleSlider },
+                                     { &bassRateSlider, &bassShapeSlider },
+                                     { &bassFmRatioSlider, &bassFmIndexSlider },
+                                     { &bassFmDecaySlider, &bassOttSlider },
+                                     { &bassGritSlider, &bassFilterSlider } }, rowH);
+                    layoutRows (r, { { &randomizeBassButton, nullptr } }, 28);
+                }
                 layoutRows (r, { { &loadSampleButton, &clearSampleButton } }, 28);
             }
             break;
@@ -1648,7 +1944,6 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
             feelHint.setBounds (r.removeFromTop (64));
             break;
         case 4:
-        default:
             if (proc.getEngine().getSettings().mode == PatchMode::sequencer)
             {
                 stepLockHint.setText ("Edit chance and parameter locks under the selected step in the sequencer.",
@@ -1672,6 +1967,12 @@ void ChainReactionAudioProcessorEditor::layoutInspector (juce::Rectangle<int> ar
                 }
             }
             break;
+        case 5:
+            layerHint.setBounds (r.removeFromTop (48));
+            r.removeFromTop (6);
+            layoutRows (r, { { &layerKindCombo, &layerLevelSlider },
+                             { &layerPitchSlider, &layerDecaySlider } }, rowH);
+            break;
     }
 }
 
@@ -1679,27 +1980,28 @@ void ChainReactionAudioProcessorEditor::resized()
 {
     auto r = getLocalBounds().reduced (14);
 
-    auto top = r.removeFromTop (46);
-    auto brand = top.removeFromLeft (200);
-    brandLabel.setBounds (brand.removeFromTop (28));
+    auto top = r.removeFromTop (42);
+    auto brand = top.removeFromLeft (158);
+    brandLabel.setBounds (brand.removeFromTop (20));
     subtitleLabel.setBounds (brand);
 
-    viewTabs.setBounds (top.removeFromLeft (460).withTrimmedTop (8).withTrimmedBottom (8).withTrimmedLeft (8));
+    viewTabs.setBounds (top.removeFromLeft (318).withTrimmedLeft (4).withSizeKeepingCentre (314, 30));
 
-    auto tools = top.withTrimmedTop (6).withTrimmedBottom (6);
-    auto place = [&] (juce::Component& c, int w) { c.setBounds (tools.removeFromLeft (w).reduced (3, 0)); };
-    place (playButton, 58);
-    place (lockButton, 64);
-    place (randomizeButton, 88);
-    place (paletteButton, 72);
-    place (saveButton, 52);
-    place (loadButton, 52);
-    place (presetBox, 128);
-    place (addKindBox, 110);
-    deleteButton.setBounds (tools.removeFromRight (78).reduced (3, 0));
+    top.removeFromLeft (8);
+    auto tools = top.withSizeKeepingCentre (top.getWidth(), 28);
+    auto place = [&] (juce::Component& c, int w) { c.setBounds (tools.removeFromLeft (w).reduced (2, 0)); };
+    place (playButton, 46);
+    place (lockButton, 48);
+    place (randomizeButton, 78);
+    place (paletteButton, 62);
+    place (saveButton, 44);
+    place (loadButton, 44);
+    place (presetBox, 108);
+    place (addKindBox, 96);
+    deleteButton.setBounds (tools.removeFromRight (58).reduced (2, 0));
 
     // bottom: machine (left) + global FX or neural controls (right)
-    auto bottom = bottomBounds().reduced (16, 12);
+    auto bottom = bottomBounds().reduced (18, 14);
     const int machineW = juce::roundToInt (bottom.getWidth() * 0.42f);
     auto machine = bottom.removeFromLeft (machineW);
     bottom.removeFromLeft (24);
@@ -1714,20 +2016,27 @@ void ChainReactionAudioProcessorEditor::resized()
 
     if (editorView == EditorView::neural)
     {
-        auto header = bottom.removeFromTop (24);
+        bottom = bottom.withTrimmedRight (8);
+        auto header = bottom.removeFromTop (22);
         sectionNeural.setBounds (header.removeFromLeft (80));
         resetNeuralButton.setBounds (header.removeFromRight (120));
         bottom.removeFromTop (6);
         auto row1 = bottom.removeFromTop (rowH);
+        bottom.removeFromTop (6);
         auto row2 = bottom.removeFromTop (rowH);
-        auto placeFour = [] (juce::Rectangle<int> area, std::initializer_list<juce::Component*> items)
+        auto placeRow = [] (juce::Rectangle<int> area, std::initializer_list<juce::Component*> items)
         {
-            const int w = area.getWidth() / 4;
+            const int gap = 12;
+            const int w = (area.getWidth() - gap * 4) / 5;
             for (auto* c : items)
-                c->setBounds (area.removeFromLeft (w).withTrimmedRight (10).withHeight (rowH));
+            {
+                c->setBounds (area.removeFromLeft (w).withHeight (rowH));
+                area.removeFromLeft (gap);
+            }
         };
-        placeFour (row1, { &neuralLearnSlider, &neuralDecaySlider, &neuralThreshSlider, &neuralRefractorySlider });
-        placeFour (row2, { &neuralInhibitSlider, &neuralDensitySlider, &neuralExploreSlider, &neuralMetricSlider });
+        placeRow (row1, { &neuralLearnSlider, &neuralDecaySlider, &neuralThreshSlider, &neuralRefractorySlider,
+                          &neuralInhibitSlider });
+        placeRow (row2, { &neuralDensitySlider, &neuralExploreSlider, &neuralMetricSlider, &neuralToneDriftSlider });
     }
     else
     {
@@ -1747,7 +2056,12 @@ void ChainReactionAudioProcessorEditor::resized()
                 c->setBounds (delayRow.removeFromLeft (w).withTrimmedRight (8).withHeight (rowH));
         }
         placeFour (bottom, { &reverbSizeSlider, &reverbDampSlider, &reverbWidthSlider, &reverbMixSlider });
-        placeFour (bottom, { &masterFilterSlider, &damageSlider, &glueSlider, &outputSlider });
+        {
+            auto masterRow = bottom;
+            const int w = masterRow.getWidth() / 5;
+            for (auto* c : std::initializer_list<juce::Component*> { &masterFilterSlider, &damageSlider, &glueSlider, &tapeGritSlider, &outputSlider })
+                c->setBounds (masterRow.removeFromLeft (w).withTrimmedRight (8).withHeight (rowH));
+        }
     }
 
     layoutInspector (inspectorBounds());

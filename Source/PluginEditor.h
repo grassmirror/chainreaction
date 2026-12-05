@@ -19,17 +19,29 @@ enum class EditorView
     modMatrix
 };
 
-class LabeledSlider : public juce::Component
+/** Caption + pill slider. The value appears only while hovering or dragging;
+    double-click it to type an exact value. */
+class LabeledSlider : public juce::Component,
+                      private juce::Slider::Listener
 {
 public:
     explicit LabeledSlider (const juce::String& labelText);
+    ~LabeledSlider() override;
 
     void resized() override;
     juce::Slider& getSlider() { return slider; }
     void setEnabled (bool shouldBeEnabled);
 
+    void mouseEnter (const juce::MouseEvent&) override { updateValueVisibility(); }
+    void mouseExit (const juce::MouseEvent&) override { updateValueVisibility(); }
+
 private:
-    juce::Label label;
+    void sliderValueChanged (juce::Slider*) override;
+    void sliderDragStarted (juce::Slider*) override { updateValueVisibility(); }
+    void sliderDragEnded (juce::Slider*) override { updateValueVisibility(); }
+    void updateValueVisibility();
+
+    juce::Label label, valueLabel;
     juce::Slider slider;
 };
 
@@ -140,10 +152,13 @@ private:
     ModMatrixComponent modMatrix;
     SegmentedTabs viewTabs { { "Reaction", "Sequencer", "Neural", "Mixer", "Mod" } };
     EditorView editorView = EditorView::reaction;
+    EditorView lastPlayView = EditorView::reaction;
+    int bottomHeightNow() const;
 
     juce::Label brandLabel, subtitleLabel;
     juce::Label sectionMachine;
     juce::Label inspectorTitle, inspectorHint;
+    juce::TextButton auditionButton { "Hear" };
 
     juce::TextButton playButton { "Play" };
     juce::TextButton lockButton { "Lock" };
@@ -171,6 +186,7 @@ private:
     LabeledSlider neuralDensitySlider { "Density" };
     LabeledSlider neuralExploreSlider { "Explore" };
     LabeledSlider neuralMetricSlider { "Metric feel" };
+    LabeledSlider neuralToneDriftSlider { "Tone drift" };
     juce::TextButton resetNeuralButton { "Reset memory" };
 
     // Global: tabbed effects
@@ -191,10 +207,17 @@ private:
     LabeledSlider masterFilterSlider { "Filter (LP / HP)" };
     LabeledSlider damageSlider { "Drive" };
     LabeledSlider glueSlider { "Glue comp" };
+    LabeledSlider tapeGritSlider { "Tape grit" };
     LabeledSlider outputSlider { "Output" };
 
     // Inspector: module
-    SegmentedTabs moduleTabs { { "Sound", "Env", "FX", "Feel", "Locks" } };
+    SegmentedTabs moduleTabs { { "Sound", "Env", "FX", "Feel", "Locks", "Layer" } };
+
+    LabeledCombo layerKindCombo { "Layer voice" };
+    LabeledSlider layerLevelSlider { "Layer level" };
+    LabeledSlider layerPitchSlider { "Layer pitch" };
+    LabeledSlider layerDecaySlider { "Layer decay" };
+    juce::Label layerHint;
 
     LabeledCombo kindCombo { "Type" };
     LabeledCombo rollModeCombo { "Roll mode" };
@@ -205,6 +228,21 @@ private:
     LabeledSlider toneSlider { "Tone" };
     LabeledSlider snapSlider { "Snap" };
     LabeledSlider colorSlider { "Color" };
+    LabeledSlider grainSlider { "Grain" };
+    LabeledSlider spraySlider { "Spray" };
+    LabeledSlider freezeSlider { "Freeze" };
+    LabeledSlider bassSineSlider { "Sine" };
+    LabeledSlider bassWobbleSlider { "Wobble" };
+    LabeledSlider bassRateSlider { "LFO rate" };
+    LabeledSlider bassShapeSlider { "LFO shape" };
+    LabeledSlider bassFmRatioSlider { "FM ratio" };
+    LabeledSlider bassFmIndexSlider { "FM index" };
+    LabeledSlider bassFmDecaySlider { "FM decay" };
+    LabeledSlider bassOttSlider { "OTT" };
+    LabeledSlider bassGritSlider { "Grit" };
+    LabeledSlider bassFilterSlider { "Filter" };
+    juce::TextButton randomizeBassButton { "Dice bass" };
+    juce::Label bassHint;
     ToneShapeView toneShape;
     SampleWaveform sampleWave;
     LabeledSlider sampleStartSlider { "Start" };
@@ -262,6 +300,8 @@ private:
 
     juce::String inspectNodeId;
     juce::String inspectWireId;
+    juce::String lastPalette;
+    int auditionTick = 0;
     bool syncing = false;
     RandomizeOptions randomizeOptions;
     std::unique_ptr<juce::FileChooser> fileChooser;

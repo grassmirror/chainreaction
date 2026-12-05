@@ -1,12 +1,13 @@
 #include "SampleWaveform.h"
+#include "Theme.h"
 
 namespace
 {
-constexpr juce::uint32 stroke = 0xff252b3a;
-constexpr juce::uint32 accent = 0xff3dff9a;
-constexpr juce::uint32 accentCool = 0xff5ec8ff;
-constexpr juce::uint32 accentWarm = 0xffff6b4a;
-constexpr juce::uint32 textMuted = 0xff8b93a7;
+constexpr juce::uint32 stroke = Theme::hairline;
+using Theme::accent;
+using Theme::accentCool;
+using Theme::accentWarm;
+using Theme::textMuted;
 }
 
 SampleWaveform::SampleWaveform()
@@ -97,10 +98,10 @@ SampleWaveform::Handle SampleWaveform::hitHandle (juce::Point<float> p) const
 void SampleWaveform::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff0e1118));
-    g.fillRoundedRectangle (bounds, 8.0f);
+    g.setColour (juce::Colour (Theme::well));
+    g.fillRoundedRectangle (bounds, 12.0f);
     g.setColour (juce::Colour (stroke));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 12.0f, 1.0f);
 
     auto plot = bounds.reduced (8.0f, 6.0f);
     if (peaks.empty())
@@ -131,7 +132,7 @@ void SampleWaveform::paint (juce::Graphics& g)
     fadeOutPath.lineTo (ex, plot.getY());
     fadeOutPath.lineTo (fox, plot.getBottom());
     fadeOutPath.closeSubPath();
-    g.setColour (juce::Colour (accentCool).withAlpha (0.18f));
+    g.setColour (juce::Colours::white.withAlpha (0.07f));
     g.fillPath (fadeInPath);
     g.fillPath (fadeOutPath);
 
@@ -145,21 +146,21 @@ void SampleWaveform::paint (juce::Graphics& g)
         const float h = peaks[(size_t) i] * (plot.getHeight() * 0.46f);
         const float xn = ((float) i + 0.5f) / (float) n;
         const bool inSel = xn >= start && xn <= end;
-        g.setColour (juce::Colour (inSel ? accent : 0xff3a455c).withAlpha (inSel ? 0.85f : 0.45f));
-        g.fillRect (x0, mid - h, juce::jmax (1.0f, x1 - x0 - 0.5f), h * 2.0f);
+        g.setColour (juce::Colour (inSel ? Theme::inkSoft : Theme::detent));
+        g.fillRoundedRectangle (x0, mid - h, juce::jmax (1.0f, x1 - x0 - 1.0f), h * 2.0f, 0.75f);
     }
 
     // Handles.
     auto drawHandle = [&] (float x, juce::Colour c)
     {
         g.setColour (c);
-        g.drawLine (x, plot.getY(), x, plot.getBottom(), 1.6f);
-        g.fillRoundedRectangle (x - 3.0f, plot.getY() + 2.0f, 6.0f, 10.0f, 2.0f);
+        g.drawLine (x, plot.getY(), x, plot.getBottom(), 1.2f);
+        g.fillEllipse (x - 5.0f, plot.getY() + 1.0f, 10.0f, 10.0f);
     };
     drawHandle (sx, juce::Colour (accent));
     drawHandle (ex, juce::Colour (accent));
-    if (fadeIn > 0.001f) drawHandle (fix, juce::Colour (accentCool));
-    if (fadeOut > 0.001f) drawHandle (fox, juce::Colour (accentWarm));
+    if (fadeIn > 0.001f) drawHandle (fix, juce::Colour (textMuted));
+    if (fadeOut > 0.001f) drawHandle (fox, juce::Colour (textMuted));
 
     g.setColour (juce::Colour (textMuted));
     g.setFont (juce::FontOptions (9.0f));

@@ -1,13 +1,10 @@
 #include "ToneShapeView.h"
+#include "Theme.h"
 #include <cmath>
 
 namespace
 {
-constexpr juce::uint32 stroke = 0xff252b3a;
-constexpr juce::uint32 accent = 0xff3dff9a;
-constexpr juce::uint32 accentCool = 0xff5ec8ff;
-constexpr juce::uint32 accentWarm = 0xffff6b4a;
-constexpr juce::uint32 textMuted = 0xff8b93a7;
+using Theme::textMuted;
 constexpr float twoPi = juce::MathConstants<float>::twoPi;
 }
 
@@ -59,36 +56,35 @@ void ToneShapeView::applyFromPad (juce::Point<float> p)
 void ToneShapeView::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff0e1118));
-    g.fillRoundedRectangle (bounds, 8.0f);
-    g.setColour (juce::Colour (stroke));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 8.0f, 1.0f);
+    g.setColour (juce::Colour (Theme::well));
+    g.fillRoundedRectangle (bounds, 12.0f);
+    g.setColour (juce::Colour (Theme::hairline));
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 12.0f, 1.0f);
 
     auto pad = padBounds();
-    g.setGradientFill (juce::ColourGradient (juce::Colour (0xff1a2233), pad.getX(), pad.getY(),
-                                             juce::Colour (0xff121820), pad.getRight(), pad.getBottom(), false));
-    g.fillRoundedRectangle (pad, 6.0f);
+    g.setColour (juce::Colour (Theme::card));
+    g.fillRoundedRectangle (pad, 10.0f);
 
-    // Grid.
-    g.setColour (juce::Colour (stroke).withAlpha (0.55f));
-    for (int i = 1; i < 4; ++i)
-    {
-        const float x = pad.getX() + pad.getWidth() * (float) i / 4.0f;
-        const float y = pad.getY() + pad.getHeight() * (float) i / 4.0f;
-        g.drawVerticalLine ((int) x, pad.getY(), pad.getBottom());
-        g.drawHorizontalLine ((int) y, pad.getX(), pad.getRight());
-    }
+    // Dot grid, like fader detents.
+    g.setColour (juce::Colour (Theme::detent));
+    for (int i = 1; i < 6; ++i)
+        for (int j = 1; j < 6; ++j)
+        {
+            const float x = pad.getX() + pad.getWidth() * (float) i / 6.0f;
+            const float y = pad.getY() + pad.getHeight() * (float) j / 6.0f;
+            g.fillEllipse (x - 1.0f, y - 1.0f, 2.0f, 2.0f);
+        }
 
-    // Cursor: position = tone/color, radius = snap.
+    // Cursor: position = tone/color, ring radius = snap.
     const float cx = pad.getX() + tone.tone * pad.getWidth();
     const float cy = pad.getBottom() - tone.color * pad.getHeight();
-    const float rad = 5.0f + tone.snap * 10.0f;
-    g.setColour (juce::Colour (accent).withAlpha (0.2f));
+    const float rad = 9.0f + tone.snap * 10.0f;
+    g.setColour (juce::Colours::white.withAlpha (0.06f));
     g.fillEllipse (cx - rad, cy - rad, rad * 2.0f, rad * 2.0f);
-    g.setColour (juce::Colour (accent));
-    g.fillEllipse (cx - 4.0f, cy - 4.0f, 8.0f, 8.0f);
-    g.setColour (juce::Colour (accentCool));
-    g.drawEllipse (cx - rad, cy - rad, rad * 2.0f, rad * 2.0f, 1.2f);
+    g.setColour (juce::Colour (Theme::detent));
+    g.drawEllipse (cx - rad, cy - rad, rad * 2.0f, rad * 2.0f, 1.0f);
+    g.setColour (juce::Colour (Theme::ink));
+    g.fillEllipse (cx - 7.0f, cy - 7.0f, 14.0f, 14.0f);
 
     g.setColour (juce::Colour (textMuted));
     g.setFont (juce::FontOptions (9.0f));
@@ -98,8 +94,8 @@ void ToneShapeView::paint (juce::Graphics& g)
 
     // Synth shape sketch.
     auto sketch = sketchBounds();
-    g.setColour (juce::Colour (0xff12161f));
-    g.fillRoundedRectangle (sketch, 6.0f);
+    g.setColour (juce::Colour (Theme::hairline));
+    g.drawHorizontalLine (juce::roundToInt (sketch.getCentreY()), sketch.getX(), sketch.getRight());
 
     juce::Path wave;
     constexpr int pts = 64;
@@ -176,8 +172,8 @@ void ToneShapeView::paint (juce::Graphics& g)
         else        wave.lineTo (x, yy);
     }
 
-    g.setColour (juce::Colour (accentCool).withAlpha (0.85f));
-    g.strokePath (wave, juce::PathStrokeType (1.5f));
+    g.setColour (juce::Colour (Theme::inkSoft));
+    g.strokePath (wave, juce::PathStrokeType (1.4f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
 
     g.setColour (juce::Colour (textMuted));
     g.setFont (juce::FontOptions (9.0f));

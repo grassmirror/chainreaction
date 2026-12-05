@@ -19,7 +19,7 @@ public:
     juce::AudioProcessorEditor* createEditor() override;
     bool hasEditor() const override { return true; }
 
-    const juce::String getName() const override { return "Chain Reaction"; }
+    const juce::String getName() const override { return "Refractor"; }
     bool acceptsMidi() const override { return false; }
     bool producesMidi() const override { return true; }
     bool isMidiEffect() const override { return false; }

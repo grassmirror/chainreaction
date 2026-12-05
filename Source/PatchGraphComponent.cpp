@@ -1,4 +1,5 @@
 #include "PatchGraphComponent.h"
+#include "Theme.h"
 #include <unordered_map>
 
 namespace
@@ -108,12 +109,12 @@ void PatchGraphComponent::drawWire (juce::Graphics& g, const Wire& w, const Drum
     const bool neural = engine.getSettings().mode == PatchMode::neural;
     const float wt = neural ? w.effectiveNeuralWeight() : w.chance;
     if (selected)
-        g.setColour (juce::Colour (0xff3dff9a));
+        g.setColour (juce::Colour (Theme::ink));
     else if (neural)
-        g.setColour (juce::Colour (0xff6b7280).interpolatedWith (juce::Colour (0xff5ec8ff), wt));
+        g.setColour (juce::Colour (0xff3e3e44).interpolatedWith (juce::Colour (Theme::inkSoft), wt));
     else
-        g.setColour (juce::Colour (0xff6b7280));
-    g.drawLine ({ c1, c2 }, selected ? 3.0f : (neural ? juce::jmap (wt, 0.9f, 2.4f) : 1.8f));
+        g.setColour (juce::Colour (0xff4a4a50));
+    g.drawLine ({ c1, c2 }, selected ? 2.0f : (neural ? juce::jmap (wt, 0.8f, 2.0f) : 1.2f));
 
     auto dir = (c2 - c1);
     const float len = dir.getDistanceFromOrigin();
@@ -121,8 +122,8 @@ void PatchGraphComponent::drawWire (juce::Graphics& g, const Wire& w, const Drum
     {
         dir /= len;
         const auto tip = c2 - dir * (nodeW * 0.42f);
-        const auto left = tip - dir * 10.0f + juce::Point<float> (-dir.y, dir.x) * 6.0f;
-        const auto right = tip - dir * 10.0f - juce::Point<float> (-dir.y, dir.x) * 6.0f;
+        const auto left = tip - dir * 8.0f + juce::Point<float> (-dir.y, dir.x) * 4.0f;
+        const auto right = tip - dir * 8.0f - juce::Point<float> (-dir.y, dir.x) * 4.0f;
         juce::Path arrow;
         arrow.addTriangle (tip, left, right);
         g.fillPath (arrow);
@@ -178,16 +179,16 @@ void PatchGraphComponent::drawWire (juce::Graphics& g, const Wire& w, const Drum
 void PatchGraphComponent::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff0e1016));
-    g.fillRoundedRectangle (bounds, 14.0f);
-    g.setColour (juce::Colour (0xff1c2230));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 14.0f, 1.0f);
+    g.setColour (juce::Colour (Theme::well));
+    g.fillRoundedRectangle (bounds, 18.0f);
+    g.setColour (juce::Colour (Theme::hairline));
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 18.0f, 1.0f);
 
-    g.setColour (juce::Colour (0xff161a24));
-    for (float x = 24.0f; x < bounds.getWidth(); x += 48.0f)
-        g.drawVerticalLine ((int) x, 12.0f, bounds.getHeight() - 28.0f);
-    for (float y = 24.0f; y < bounds.getHeight() - 20.0f; y += 48.0f)
-        g.drawHorizontalLine ((int) y, 12.0f, bounds.getWidth() - 12.0f);
+    // Dot grid.
+    g.setColour (juce::Colour (0xff232327));
+    for (float y = 24.0f; y < bounds.getHeight() - 28.0f; y += 24.0f)
+        for (float x = 24.0f; x < bounds.getWidth() - 12.0f; x += 24.0f)
+            g.fillRect (x, y, 1.5f, 1.5f);
 
     auto nodes = engine.getNodes();
     auto wires = engine.getWires();
@@ -206,14 +207,11 @@ void PatchGraphComponent::paint (juce::Graphics& g)
     g.setFont (chipFont);
     for (const auto& c : chips)
     {
-        g.setColour (juce::Colour (0xee0f1117));
-        g.fillRoundedRectangle (c.area, 6.0f);
-        if (c.locked)
-        {
-            g.setColour (juce::Colour (0xffff6b4a));
-            g.drawRoundedRectangle (c.area.reduced (0.5f), 6.0f, 1.0f);
-        }
-        g.setColour (c.selected ? juce::Colour (0xff3dff9a) : juce::Colour (0xffe8eaef));
+        g.setColour (juce::Colour (c.selected ? Theme::ink : Theme::card));
+        g.fillRoundedRectangle (c.area, c.area.getHeight() * 0.5f);
+        g.setColour (juce::Colour (c.locked ? Theme::inkSoft : Theme::stroke));
+        g.drawRoundedRectangle (c.area.reduced (0.5f), c.area.getHeight() * 0.5f, 1.0f);
+        g.setColour (c.selected ? juce::Colour (Theme::bg) : juce::Colour (Theme::textMuted));
         g.drawText (c.text, c.area, juce::Justification::centred);
     }
     lastChips = chips;
@@ -221,8 +219,14 @@ void PatchGraphComponent::paint (juce::Graphics& g)
     if (wiring)
         if (auto* a = find (wireFrom))
         {
-            g.setColour (juce::Colour (0xffff6b4a));
-            g.drawLine ({ nodeBounds (*a).getCentre(), wireDragPos }, 2.0f);
+            juce::Path p;
+            p.startNewSubPath (nodeBounds (*a).getCentre());
+            p.lineTo (wireDragPos);
+            juce::Path dashed;
+            const float dashes[] = { 4.0f, 4.0f };
+            juce::PathStrokeType (1.4f).createDashedStroke (dashed, p, dashes, 2);
+            g.setColour (juce::Colour (Theme::ink));
+            g.fillPath (dashed);
         }
 
     const bool neuralMode = engine.getSettings().mode == PatchMode::neural;
@@ -242,61 +246,75 @@ void PatchGraphComponent::paint (juce::Graphics& g)
                 act = juce::jlimit (0.0f, 1.0f, it->second);
         }
 
+        const auto tint = Theme::kindTint (n.useSample ? DrumKind::sample : n.kind);
+        const float radius = 16.0f;
+
         if (neuralMode && act > 0.05f && ! flash)
         {
-            g.setColour (juce::Colour (0xff5ec8ff).withAlpha (0.12f + act * 0.35f));
-            g.fillRoundedRectangle (r.expanded (4.0f + act * 6.0f), 14.0f);
+            g.setColour (tint.withAlpha (0.06f + act * 0.22f));
+            g.fillRoundedRectangle (r.expanded (3.0f + act * 6.0f), radius + 4.0f);
         }
 
-        g.setColour (flash ? juce::Colour (0xff3dff9a)
-                           : dropHover ? juce::Colour (0xff2a3a55)
-                           : selected ? juce::Colour (0xff1a2233)
-                                      : juce::Colour (0xff141924).interpolatedWith (juce::Colour (0xff1a2a3a), act));
-        g.fillRoundedRectangle (r, 12.0f);
-        g.setColour (dropHover ? juce::Colour (0xff5ec8ff)
-                               : selected ? juce::Colour (0xff3dff9a)
-                                          : (neuralMode && act > 0.2f ? juce::Colour (0xff5ec8ff).withAlpha (0.45f + act * 0.55f)
-                                                                      : juce::Colour (0xff3a455c)));
-        g.drawRoundedRectangle (r, 12.0f, selected || dropHover || act > 0.35f ? 2.0f : 1.2f);
+        auto body = juce::Colour (selected ? Theme::raised : Theme::card);
+        if (flash)          body = body.interpolatedWith (tint, 0.35f);
+        else if (dropHover) body = juce::Colour (Theme::raised);
+        else if (act > 0.0f) body = body.interpolatedWith (tint, act * 0.12f);
+        g.setColour (body);
+        g.fillRoundedRectangle (r, radius);
+        g.setColour (dropHover ? juce::Colour (Theme::inkSoft)
+                               : selected ? juce::Colour (Theme::ink)
+                                          : flash ? tint
+                                                  : (neuralMode && act > 0.2f ? tint.withAlpha (0.35f + act * 0.6f)
+                                                                              : juce::Colour (Theme::stroke)));
+        g.drawRoundedRectangle (r.reduced (0.5f), radius, selected ? 1.5f : 1.0f);
 
         const bool emptySample = n.kind == DrumKind::sample && ! n.useSample;
-        if (n.useSample || n.kind == DrumKind::sample)
-        {
-            g.setColour (juce::Colour (0xff5ec8ff));
-            g.fillRoundedRectangle (r.getX() + 10.0f, r.getY() + 5.0f, 18.0f, 2.0f, 1.0f);
-        }
 
         // Badges: G ghost notes, F flams, ~ drift, L step locks.
-        auto titleRow = r.reduced (10.0f, 8.0f).removeFromTop (18.0f);
+        auto inner = r.reduced (12.0f, 10.0f);
+        auto titleRow = inner.removeFromTop (18.0f);
         {
-            struct Badge { const char* text; juce::uint32 colour; bool on; };
+            struct Badge { const char* text; bool on; };
             bool anyLock = false;
             for (const auto& l : n.stepLocks) anyLock = anyLock || l.any();
             const Badge badges[] = {
-                { "L", 0xffff6b4a, anyLock },
-                { "~", 0xff5ec8ff, n.pitchDrift > 0.001f || n.velocityDrift > 0.001f || n.chanceDrift > 0.001f },
-                { "F", 0xffffc857, n.flamChance > 0.001f },
-                { "G", 0xffb69cff, n.ghostChance > 0.001f },
+                { "L", anyLock },
+                { "~", n.pitchDrift > 0.001f || n.velocityDrift > 0.001f || n.chanceDrift > 0.001f },
+                { "F", n.flamChance > 0.001f },
+                { "G", n.ghostChance > 0.001f },
             };
-            g.setFont (juce::FontOptions (9.0f).withStyle ("Bold"));
+            g.setFont (juce::FontOptions (8.5f));
             for (const auto& b : badges)
             {
                 if (! b.on) continue;
                 auto pill = titleRow.removeFromRight (13.0f).withSizeKeepingCentre (13.0f, 13.0f);
                 titleRow.removeFromRight (3.0f);
-                g.setColour (juce::Colour (b.colour).withAlpha (0.18f));
-                g.fillRoundedRectangle (pill, 3.0f);
-                g.setColour (juce::Colour (b.colour));
+                g.setColour (juce::Colour (Theme::detent));
+                g.drawEllipse (pill.reduced (0.5f), 1.0f);
+                g.setColour (juce::Colour (Theme::textMuted));
                 g.drawText (b.text, pill, juce::Justification::centred);
             }
         }
 
-        g.setColour (juce::Colour (0xfff4f6fb));
-        g.setFont (juce::FontOptions (13.0f).withStyle ("Bold"));
+        // Kind tint: the one spot of colour on each module.
+        auto dot = titleRow.removeFromLeft (14.0f).withSizeKeepingCentre (8.0f, 8.0f);
+        if (n.useSample || n.kind == DrumKind::sample)
+        {
+            g.setColour (tint);
+            g.drawEllipse (dot.reduced (0.5f), 1.4f);
+        }
+        else
+        {
+            g.setColour (flash ? tint.brighter (0.4f) : tint);
+            g.fillEllipse (dot);
+        }
+
+        g.setColour (juce::Colour (selected ? Theme::ink : Theme::textMain));
+        g.setFont (juce::FontOptions (12.0f).withStyle ("Bold"));
         g.drawText (n.label, titleRow, juce::Justification::centredLeft);
 
-        g.setColour (emptySample ? juce::Colour (0xff5ec8ff) : juce::Colour (0xff8b93a7));
-        g.setFont (juce::FontOptions (10.0f));
+        g.setColour (emptySample ? juce::Colour (Theme::inkSoft) : juce::Colour (Theme::textMuted));
+        g.setFont (juce::FontOptions (9.5f));
         juce::String meta;
         if (emptySample)
             meta = "Drop a sample here";
@@ -311,7 +329,7 @@ void PatchGraphComponent::paint (juce::Graphics& g)
             if (meta.isEmpty())
                 meta = "follows wires";
         }
-        g.drawText (meta, r.reduced (10.0f, 8.0f).removeFromBottom (20.0f), juce::Justification::centredLeft);
+        g.drawText (meta.toUpperCase(), inner.removeFromBottom (18.0f).withTrimmedLeft (14.0f), juce::Justification::centredLeft);
     }
 
     if (draggingFiles && dropHoverNode.isEmpty())
@@ -322,21 +340,68 @@ void PatchGraphComponent::paint (juce::Graphics& g)
         juce::Path dashed;
         const float dashes[] = { 5.0f, 4.0f };
         juce::PathStrokeType (1.5f).createDashedStroke (dashed, outline, dashes, 2);
-        g.setColour (juce::Colour (0xff5ec8ff));
+        g.setColour (juce::Colour (Theme::inkSoft));
         g.fillPath (dashed);
         g.setFont (juce::FontOptions (11.0f).withStyle ("Bold"));
         g.drawText ("New Sample", ghost, juce::Justification::centred);
     }
 
-    g.setColour (juce::Colour (0xff6b7280));
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText (ui ("Drag modules · Shift-drag to connect · Drop audio for a Sample · Click a connection to edit it"),
+    g.setColour (juce::Colour (Theme::textFaint));
+    g.setFont (juce::FontOptions (10.0f));
+    g.drawText (ui ("Right-click to add · Drag modules · Shift-drag to connect · Drop audio for a Sample"),
                 getLocalBounds().removeFromBottom (24).reduced (14, 0),
                 juce::Justification::centredLeft);
 }
 
+void PatchGraphComponent::showCanvasMenu (juce::Point<float> pos)
+{
+    const auto nodeId = hitNodeId (pos);
+
+    juce::PopupMenu add;
+    for (int i = 0; i < (int) DrumKind::count; ++i)
+        add.addItem (i + 1, drumKindName ((DrumKind) i));
+
+    juce::PopupMenu menu;
+    menu.addSubMenu ("Add module", add);
+    if (nodeId.isNotEmpty())
+        menu.addItem (100, "Delete module");
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+                        [this, pos, nodeId] (int result)
+                        {
+                            if (result >= 1 && result < (int) DrumKind::count + 1)
+                            {
+                                const auto id = engine.addNode ((DrumKind) (result - 1),
+                                    juce::jlimit (0.0f, (float) getWidth() - nodeW, pos.x - nodeW * 0.5f),
+                                    juce::jlimit (0.0f, (float) getHeight() - nodeH - 28.0f, pos.y - nodeH * 0.5f));
+                                selectedNode = id;
+                                selectedWire = {};
+                                for (auto& n : engine.getNodes())
+                                    if (n.id == id && onNodeSelected)
+                                        onNodeSelected (n);
+                                if (onPatchChanged) onPatchChanged();
+                                grabKeyboardFocus();
+                                repaint();
+                            }
+                            else if (result == 100 && nodeId.isNotEmpty())
+                            {
+                                engine.removeNode (nodeId);
+                                if (selectedNode == nodeId)
+                                    selectedNode = {};
+                                if (onPatchChanged) onPatchChanged();
+                                repaint();
+                            }
+                        });
+}
+
 void PatchGraphComponent::mouseDown (const juce::MouseEvent& e)
 {
+    if (e.mods.isPopupMenu())
+    {
+        showCanvasMenu (e.position);
+        return;
+    }
+
     const auto p = e.position;
     if (e.mods.isShiftDown())
     {

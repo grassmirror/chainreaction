@@ -1,13 +1,12 @@
 #include "MixerComponent.h"
+#include "Theme.h"
 
 namespace
 {
-constexpr juce::uint32 stroke = 0xff252b3a;
-constexpr juce::uint32 textMain = 0xfff2f4f8;
-constexpr juce::uint32 textMuted = 0xff8b93a7;
-constexpr juce::uint32 accent = 0xff3dff9a;
-constexpr juce::uint32 accentWarm = 0xffff6b4a;
-constexpr juce::uint32 accentCool = 0xff5ec8ff;
+constexpr juce::uint32 stroke = Theme::hairline;
+using Theme::textMain;
+using Theme::textMuted;
+using Theme::accent;
 constexpr int stripW = 92;
 }
 
@@ -16,40 +15,34 @@ MixerComponent::Strip::Strip (MixerComponent& o, const juce::String& id)
 {
     name.setJustificationType (juce::Justification::centred);
     name.setColour (juce::Label::textColourId, juce::Colour (textMain));
-    name.setFont (juce::FontOptions (11.0f).withStyle ("Bold"));
+    name.setFont (juce::FontOptions (10.5f));
     name.setMinimumHorizontalScale (0.7f);
     addAndMakeVisible (name);
 
-    auto styleBtn = [] (juce::TextButton& b, juce::Colour c)
+    auto styleBtn = [] (juce::TextButton& b)
     {
         b.setClickingTogglesState (true);
-        b.setColour (juce::TextButton::buttonColourId, juce::Colour (0xff0e1118));
-        b.setColour (juce::TextButton::buttonOnColourId, c);
+        b.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+        b.setColour (juce::TextButton::buttonOnColourId, juce::Colour (Theme::ink));
         b.setColour (juce::TextButton::textColourOffId, juce::Colour (textMuted));
-        b.setColour (juce::TextButton::textColourOnId, juce::Colours::black);
+        b.setColour (juce::TextButton::textColourOnId, juce::Colour (Theme::bg));
     };
-    styleBtn (mute, juce::Colour (accentWarm));
-    styleBtn (solo, juce::Colour (accentCool));
+    styleBtn (mute);
+    styleBtn (solo);
     addAndMakeVisible (mute);
     addAndMakeVisible (solo);
     mute.onClick = [this] { pushToEngine(); };
     solo.onClick = [this] { pushToEngine(); };
 
-    auto styleVert = [] (juce::Slider& s, juce::Colour thumb)
+    auto styleVert = [] (juce::Slider& s, juce::Colour)
     {
         s.setSliderStyle (juce::Slider::LinearVertical);
         s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        s.setColour (juce::Slider::thumbColourId, thumb);
-        s.setColour (juce::Slider::trackColourId, juce::Colour (0xff2f6b52));
-        s.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
     };
-    auto styleKnob = [] (juce::Slider& s, juce::Colour thumb)
+    auto styleKnob = [] (juce::Slider& s, juce::Colour)
     {
         s.setSliderStyle (juce::Slider::RotaryHorizontalVerticalDrag);
         s.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
-        s.setColour (juce::Slider::thumbColourId, thumb);
-        s.setColour (juce::Slider::rotarySliderFillColourId, thumb.withAlpha (0.55f));
-        s.setColour (juce::Slider::rotarySliderOutlineColourId, juce::Colour (stroke));
     };
 
     fader.setRange (0.0, 1.5, 0.01);
@@ -60,7 +53,7 @@ MixerComponent::Strip::Strip (MixerComponent& o, const juce::String& id)
 
     pan.setRange (-1.0, 1.0, 0.01);
     pan.setDoubleClickReturnValue (true, 0.0);
-    styleKnob (pan, juce::Colour (accentCool));
+    styleKnob (pan, juce::Colour (accent));
     pan.onValueChange = [this] { if (! syncing) pushToEngine(); };
     addAndMakeVisible (pan);
 
@@ -68,7 +61,7 @@ MixerComponent::Strip::Strip (MixerComponent& o, const juce::String& id)
     {
         s->setRange (-12.0, 12.0, 0.1);
         s->setDoubleClickReturnValue (true, 0.0);
-        styleKnob (*s, juce::Colour (0xffffc857));
+        styleKnob (*s, juce::Colour (accent));
         s->onValueChange = [this] { if (! syncing) pushToEngine(); };
         addAndMakeVisible (*s);
     }
@@ -123,26 +116,26 @@ void MixerComponent::Strip::paint (juce::Graphics& g)
 {
     auto r = getLocalBounds().toFloat();
     const bool selected = owner.selectedId == nodeId;
-    g.setColour (juce::Colour (selected ? 0xff1a2233 : 0xff141924));
-    g.fillRoundedRectangle (r, 10.0f);
-    g.setColour (juce::Colour (selected ? accent : stroke));
-    g.drawRoundedRectangle (r.reduced (0.5f), 10.0f, selected ? 1.6f : 1.0f);
+    g.setColour (juce::Colour (selected ? Theme::raised : Theme::well));
+    g.fillRoundedRectangle (r, 16.0f);
+    g.setColour (juce::Colour (selected ? Theme::detent : stroke));
+    g.drawRoundedRectangle (r.reduced (0.5f), 16.0f, 1.0f);
 
-    // Meter beside fader.
-    auto meterArea = juce::Rectangle<float> ((float) fader.getX() - 12.0f,
-                                             (float) fader.getY(),
-                                             8.0f,
-                                             (float) fader.getHeight());
-    g.setColour (juce::Colour (0xff0e1118));
-    g.fillRoundedRectangle (meterArea, 3.0f);
+    // Meter beside fader: thin pill, brightens toward the top.
+    auto meterArea = juce::Rectangle<float> ((float) fader.getX() - 10.0f,
+                                             (float) fader.getY() + 8.0f,
+                                             4.0f,
+                                             (float) fader.getHeight() - 16.0f);
+    g.setColour (juce::Colour (Theme::bg));
+    g.fillRoundedRectangle (meterArea, 2.0f);
     const float h = meterSmooth * meterArea.getHeight();
     auto fill = meterArea.removeFromBottom (h);
-    g.setColour (meterSmooth > 0.9f ? juce::Colour (accentWarm)
-                                    : meterSmooth > 0.65f ? juce::Colour (0xffffc857)
-                                                         : juce::Colour (accent));
-    g.fillRoundedRectangle (fill, 3.0f);
+    g.setColour (meterSmooth > 0.9f ? juce::Colour (Theme::ink)
+                                    : meterSmooth > 0.65f ? juce::Colour (Theme::inkSoft)
+                                                         : juce::Colour (0xff76767c));
+    g.fillRoundedRectangle (fill, 2.0f);
 
-    g.setColour (juce::Colour (textMuted));
+    g.setColour (juce::Colour (Theme::textFaint));
     g.setFont (juce::FontOptions (8.0f));
     g.drawText ("L", eqLow.getBounds().translated (0, 14), juce::Justification::centred);
     g.drawText ("M", eqMid.getBounds().translated (0, 14), juce::Justification::centred);
@@ -200,14 +193,11 @@ MixerComponent::~MixerComponent()
 void MixerComponent::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
-    g.setColour (juce::Colour (0xff0e1016));
-    g.fillRoundedRectangle (bounds, 14.0f);
-    g.setColour (juce::Colour (0xff1c2230));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 14.0f, 1.0f);
+    Theme::drawCard (g, bounds, 18.0f);
 
     g.setColour (juce::Colour (textMuted));
-    g.setFont (juce::FontOptions (11.0f));
-    g.drawText ("MODULE MIXER  ·  level, pan, mute/solo, EQ",
+    g.setFont (Theme::caption (11.0f));
+    g.drawText (ui ("Mixer"),
                 getLocalBounds().reduced (16, 10).removeFromTop (18),
                 juce::Justification::centredLeft);
 }

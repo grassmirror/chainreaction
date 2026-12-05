@@ -492,6 +492,269 @@ void dryBooth (Patch& p)
     }
 }
 
+void shedFloor (Patch& p)
+{
+    auto& s = p.settings;
+    s.chaos = 0.1f;
+    s.damage = 0.22f;
+    s.swing = 0.02f;
+    s.fx = { 0.03f, 0.02f, 0.06f, 0.0f };
+    s.master.delayDivision = 1;
+    s.master.delayFeedback = 0.28f;
+    s.master.delayTone = 0.35f;
+    s.master.delayDub = 0.12f;
+    s.master.delayMix = 0.32f;
+    s.master.reverbSize = 0.28f;
+    s.master.reverbDamping = 0.4f;
+    s.master.reverbMix = 0.22f;
+    s.master.filter = 0.08f;
+    s.master.glue = 0.48f;
+    s.master.output = 0.66f;
+
+    for (auto& n : p.nodes)
+    {
+        if (n.useSample) { paintSampleSoft (n, 0.12f, 0.08f); n.fx.eqMid = -1.5f; continue; }
+        clearEq (n.fx);
+        n.fx.drive = 0.22f;
+        n.fx.crush = 0.08f;
+        n.rollChance *= 0.4f;
+        switch (n.kind)
+        {
+            case DrumKind::kick:
+                n.gain = 0.94f; n.pitch = 1.0f;
+                tone (n, 0.55f, 0.62f, 0.4f);
+                envScale (n, 0.55f, 0.5f);
+                filter (n.fx, FilterType::lowpass, 4200.0f, 0.18f);
+                space (n.fx, 0.0f, 0.04f);
+                n.fx.eqLow = 1.0f; n.fx.eqMid = -2.5f; n.fx.eqHigh = 1.5f;
+                break;
+            case DrumKind::hat:
+            case DrumKind::rim:
+            case DrumKind::blip:
+                n.gain = 0.52f;
+                tone (n, 0.7f, 0.8f, 0.62f);
+                envScale (n, 0.4f, 0.35f);
+                filter (n.fx, FilterType::highpass, 6500.0f, 0.22f);
+                space (n.fx, 0.18f, 0.05f);
+                n.fx.eqHigh = 2.5f; n.fx.eqMid = -1.0f;
+                break;
+            case DrumKind::chord:
+                n.gain = 0.28f;
+                tone (n, 0.4f, 0.35f, 0.3f);
+                envScale (n, 0.5f, 0.45f);
+                filter (n.fx, FilterType::bandpass, 1800.0f, 0.4f);
+                space (n.fx, 0.35f, 0.12f);
+                break;
+            default:
+                envScale (n, 0.65f, 0.55f);
+                n.gain = juce::jlimit (0.3f, 0.7f, n.gain);
+                space (n.fx, 0.08f, 0.05f, n.fx.pan);
+                n.fx.eqMid = -1.5f;
+                break;
+        }
+    }
+}
+
+void rhythmAndSound (Patch& p)
+{
+    auto& s = p.settings;
+    s.chaos = 0.04f;
+    s.damage = 0.05f;
+    s.swing = 0.14f;
+    s.fx = { 0.01f, 0.0f, 0.28f, 0.0f };
+    s.master.delayDivision = 3;
+    s.master.delayFeedback = 0.72f;
+    s.master.delayTone = 0.18f;
+    s.master.delayDub = 0.7f;
+    s.master.delayMix = 0.8f;
+    s.master.reverbSize = 0.92f;
+    s.master.reverbDamping = 0.7f;
+    s.master.reverbMix = 0.85f;
+    s.master.filter = -0.22f;
+    s.master.glue = 0.3f;
+    s.master.output = 0.56f;
+
+    for (auto& n : p.nodes)
+    {
+        if (n.useSample) { paintSampleSoft (n, 0.6f, 0.55f); continue; }
+        clearEq (n.fx);
+        n.fx.drive = 0.0f;
+        n.rollChance *= 0.2f;
+        n.ghostChance *= 0.3f;
+        switch (n.kind)
+        {
+            case DrumKind::kick:
+            case DrumKind::sub:
+                n.gain = 0.86f; n.pitch = -4.0f;
+                tone (n, 0.12f, 0.08f, 0.18f);
+                envScale (n, 1.6f, 1.5f);
+                filter (n.fx, FilterType::lowpass, 900.0f, 0.12f);
+                space (n.fx, 0.08f, 0.2f);
+                n.fx.eqLow = 2.5f; n.fx.eqHigh = -5.0f;
+                break;
+            case DrumKind::chord:
+                n.gain = 0.5f; n.pitch = -7.0f;
+                tone (n, 0.35f, 0.06f, 0.32f);
+                envScale (n, 1.8f, 2.0f);
+                filter (n.fx, FilterType::lowpass, 700.0f, 0.22f);
+                space (n.fx, 0.85f, 0.75f);
+                break;
+            case DrumKind::hat:
+            case DrumKind::openhat:
+            case DrumKind::blip:
+                n.gain = 0.16f;
+                tone (n, 0.3f, 0.15f, 0.25f);
+                envScale (n, 1.2f);
+                filter (n.fx, FilterType::lowpass, 2500.0f, 0.15f);
+                space (n.fx, 0.5f, 0.6f);
+                n.fx.eqHigh = -3.0f;
+                break;
+            default:
+                n.gain = juce::jmin (n.gain, 0.4f);
+                envScale (n, 1.4f, 1.4f);
+                filter (n.fx, FilterType::lowpass, 1600.0f, 0.18f);
+                space (n.fx, 0.55f, 0.6f, n.fx.pan * 0.4f);
+                break;
+        }
+    }
+}
+
+void poleClick (Patch& p)
+{
+    auto& s = p.settings;
+    s.chaos = 0.06f;
+    s.damage = 0.04f;
+    s.swing = 0.0f;
+    s.fx = { 0.01f, 0.0f, 0.12f, 0.0f };
+    s.master.delayDivision = 2;
+    s.master.delayFeedback = 0.48f;
+    s.master.delayTone = 0.62f;
+    s.master.delayDub = 0.2f;
+    s.master.delayMix = 0.55f;
+    s.master.reverbSize = 0.84f;
+    s.master.reverbDamping = 0.35f;
+    s.master.reverbMix = 0.78f;
+    s.master.filter = 0.12f;
+    s.master.glue = 0.16f;
+    s.master.output = 0.64f;
+
+    for (auto& n : p.nodes)
+    {
+        if (n.useSample) { paintSampleSoft (n, 0.35f, 0.5f); n.fx.eqLow = -4.0f; continue; }
+        clearEq (n.fx);
+        n.fx.drive = 0.0f;
+        n.fx.crush = 0.0f;
+        switch (n.kind)
+        {
+            case DrumKind::kick:
+            case DrumKind::sub:
+                n.gain = 0.42f; n.pitch = 2.0f;
+                tone (n, 0.65f, 0.2f, 0.45f);
+                envScale (n, 0.35f, 0.3f);
+                filter (n.fx, FilterType::highpass, 180.0f, 0.1f);
+                space (n.fx, 0.15f, 0.35f);
+                n.fx.eqLow = -4.0f; n.fx.eqHigh = 1.0f;
+                break;
+            case DrumKind::rim:
+            case DrumKind::hat:
+            case DrumKind::blip:
+            case DrumKind::perc:
+                n.gain = 0.58f;
+                tone (n, 0.72f, 0.85f, 0.7f);
+                envScale (n, 0.3f, 0.25f);
+                filter (n.fx, FilterType::highpass, 4000.0f, 0.18f);
+                space (n.fx, 0.45f, 0.4f, n.kind == DrumKind::hat ? -0.4f : 0.35f);
+                n.fx.eqHigh = 3.0f; n.fx.eqLow = -6.0f;
+                break;
+            case DrumKind::texture:
+                n.gain = 0.22f;
+                tone (n, 0.5f, 0.2f, 0.55f);
+                envScale (n, 1.4f, 1.5f);
+                filter (n.fx, FilterType::bandpass, 2400.0f, 0.3f);
+                space (n.fx, 0.4f, 0.8f);
+                break;
+            default:
+                n.gain = juce::jmin (n.gain, 0.36f);
+                envScale (n, 0.5f, 0.6f);
+                filter (n.fx, FilterType::highpass, 800.0f, 0.12f);
+                space (n.fx, 0.3f, 0.55f, n.fx.pan);
+                n.fx.eqLow = -3.0f;
+                break;
+        }
+    }
+}
+
+void regisPressure (Patch& p)
+{
+    auto& s = p.settings;
+    s.chaos = 0.16f;
+    s.damage = 0.42f;
+    s.swing = 0.06f;
+    s.fx = { 0.06f, 0.04f, 0.08f, 0.05f };
+    s.master.delayDivision = 1;
+    s.master.delayFeedback = 0.4f;
+    s.master.delayTone = 0.22f;
+    s.master.delayDub = 0.35f;
+    s.master.delayMix = 0.4f;
+    s.master.reverbSize = 0.4f;
+    s.master.reverbDamping = 0.48f;
+    s.master.reverbMix = 0.32f;
+    s.master.filter = -0.08f;
+    s.master.glue = 0.55f;
+    s.master.output = 0.52f;
+
+    for (auto& n : p.nodes)
+    {
+        if (n.useSample) { paintSampleSoft (n, 0.2f, 0.15f); n.fx.drive = 0.35f; continue; }
+        clearEq (n.fx);
+        n.fx.drive = 0.38f;
+        n.fx.crush = 0.18f;
+        switch (n.kind)
+        {
+            case DrumKind::kick:
+                n.gain = 1.0f; n.pitch = -1.0f;
+                tone (n, 0.22f, 0.7f, 0.25f);
+                envScale (n, 0.8f, 0.6f);
+                filter (n.fx, FilterType::lowpass, 2400.0f, 0.35f);
+                space (n.fx, 0.05f, 0.06f);
+                n.fx.eqLow = 3.5f; n.fx.eqHigh = -1.0f;
+                n.fx.drive = 0.5f;
+                break;
+            case DrumKind::snare:
+            case DrumKind::clap:
+                n.gain = 0.72f;
+                tone (n, 0.4f, 0.65f, 0.35f);
+                envScale (n, 0.7f, 0.55f);
+                filter (n.fx, FilterType::bandpass, 1400.0f, 0.4f);
+                space (n.fx, 0.22f, 0.18f);
+                n.fx.crush = 0.28f;
+                break;
+            case DrumKind::hat:
+            case DrumKind::openhat:
+                n.gain = 0.36f;
+                tone (n, 0.55f, 0.5f, 0.4f);
+                envScale (n, 0.45f);
+                filter (n.fx, FilterType::highpass, 7000.0f, 0.25f);
+                space (n.fx, 0.12f, 0.08f);
+                break;
+            case DrumKind::chord:
+                n.gain = 0.32f; n.pitch = -5.0f;
+                tone (n, 0.3f, 0.25f, 0.22f);
+                envScale (n, 0.7f, 0.6f);
+                filter (n.fx, FilterType::lowpass, 1400.0f, 0.4f);
+                space (n.fx, 0.4f, 0.2f);
+                n.fx.drive = 0.45f;
+                break;
+            default:
+                n.gain = juce::jlimit (0.3f, 0.75f, n.gain);
+                envScale (n, 0.7f, 0.6f);
+                space (n.fx, 0.15f, 0.1f, n.fx.pan);
+                n.fx.eqMid = 1.5f;
+                break;
+        }
+    }
+}
+
 struct Entry
 {
     const char* name;
@@ -506,6 +769,10 @@ const Entry catalog[] = {
     { "Paperclip Minimiser", "Warm tape haze, soft drive, misty delay", paperclipMinimiser },
     { "Topdown Dialectic", "Glacial hangs, huge reverb, drifting texture fields", topdownDialectic },
     { "Dry Booth", "Strip the room — tight, present, for redesigning space", dryBooth },
+    { "Shed Floor", "Tight industrial room — scooped mids, short clicks, hard glue", shedFloor },
+    { "Rhythm & Sound", "Dusk dub — lowpassed hangs, hats almost gone", rhythmAndSound },
+    { "Pole Click", "Microscopic percussion in a long bright tail", poleClick },
+    { "Regis Pressure", "Distorted kicks, short room, heavy damage", regisPressure },
 };
 }
 

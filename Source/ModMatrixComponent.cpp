@@ -1,34 +1,26 @@
 #include "ModMatrixComponent.h"
+#include "Theme.h"
 
 namespace
 {
-constexpr juce::uint32 bg = 0xff0e1016;
-constexpr juce::uint32 panel = 0xff141924;
-constexpr juce::uint32 stroke = 0xff252b3a;
-constexpr juce::uint32 textMain = 0xfff2f4f8;
-constexpr juce::uint32 textMuted = 0xff8b93a7;
-constexpr juce::uint32 accent = 0xff3dff9a;
-constexpr juce::uint32 accentCool = 0xff5ec8ff;
-constexpr juce::uint32 accentWarm = 0xffff6b4a;
+constexpr juce::uint32 bg = Theme::card;
+constexpr juce::uint32 panel = Theme::well;
+constexpr juce::uint32 stroke = Theme::hairline;
+using Theme::textMain;
+using Theme::textMuted;
+using Theme::accent;
+using Theme::accentCool;
+using Theme::accentWarm;
 
 void styleCombo (juce::ComboBox& box)
 {
-    box.setColour (juce::ComboBox::backgroundColourId, juce::Colour (0xff0e1118));
-    box.setColour (juce::ComboBox::outlineColourId, juce::Colour (stroke));
-    box.setColour (juce::ComboBox::textColourId, juce::Colour (textMain));
-    box.setColour (juce::ComboBox::arrowColourId, juce::Colour (textMuted));
+    box.setColour (juce::ComboBox::backgroundColourId, juce::Colour (Theme::well));
 }
 
-void styleSlider (juce::Slider& s, juce::Colour thumb)
+void styleSlider (juce::Slider& s, juce::Colour)
 {
     s.setSliderStyle (juce::Slider::LinearHorizontal);
     s.setTextBoxStyle (juce::Slider::TextBoxRight, false, 52, 18);
-    s.setColour (juce::Slider::thumbColourId, thumb);
-    s.setColour (juce::Slider::trackColourId, thumb.darker (0.6f));
-    s.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
-    s.setColour (juce::Slider::textBoxTextColourId, juce::Colour (textMain));
-    s.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0e1118));
-    s.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (stroke));
 }
 }
 
@@ -38,7 +30,7 @@ ModMatrixComponent::LfoCard::LfoCard (int idx, ModMatrixComponent& o)
 {
     title.setText ("LFO " + juce::String (idx + 1), juce::dontSendNotification);
     title.setColour (juce::Label::textColourId, juce::Colour (textMain));
-    title.setFont (juce::FontOptions (13.0f).withStyle ("Bold"));
+    title.setFont (Theme::caption (12.0f));
     addAndMakeVisible (title);
 
     enable.setColour (juce::ToggleButton::textColourId, juce::Colour (textMuted));
@@ -129,16 +121,16 @@ void ModMatrixComponent::LfoCard::push()
 void ModMatrixComponent::LfoCard::paint (juce::Graphics& g)
 {
     g.setColour (juce::Colour (panel));
-    g.fillRoundedRectangle (getLocalBounds().toFloat(), 10.0f);
+    g.fillRoundedRectangle (getLocalBounds().toFloat(), 14.0f);
     g.setColour (juce::Colour (stroke));
-    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 10.0f, 1.0f);
+    g.drawRoundedRectangle (getLocalBounds().toFloat().reduced (0.5f), 14.0f, 1.0f);
 
     auto meter = juce::Rectangle<float> (12.0f, (float) getHeight() - 14.0f, (float) getWidth() - 24.0f, 6.0f);
-    g.setColour (juce::Colour (0xff0e1118));
+    g.setColour (juce::Colour (Theme::bg));
     g.fillRoundedRectangle (meter, 3.0f);
     auto fill = meter;
     fill.setWidth (meter.getWidth() * level);
-    g.setColour (juce::Colour (accent).withAlpha (0.85f));
+    g.setColour (juce::Colour (Theme::inkSoft));
     g.fillRoundedRectangle (fill, 3.0f);
 }
 
@@ -201,8 +193,8 @@ ModMatrixComponent::RouteRow::RouteRow (ModMatrixComponent& o)
     amount.onValueChange = [this] { push(); };
     addAndMakeVisible (amount);
 
-    remove.setColour (juce::TextButton::buttonColourId, juce::Colour (panel));
-    remove.setColour (juce::TextButton::textColourOffId, juce::Colour (accentWarm));
+    remove.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    remove.setColour (juce::TextButton::textColourOffId, juce::Colour (textMuted));
     remove.onClick = [this]
     {
         auto routes = owner.engine.getModRoutes();
@@ -332,13 +324,13 @@ ModMatrixComponent::ModMatrixComponent (ChainEngine& e)
         addAndMakeVisible (*cards[(size_t) i]);
     }
 
-    routesHeader.setText ("MAPPINGS", juce::dontSendNotification);
-    routesHeader.setColour (juce::Label::textColourId, juce::Colour (accentCool));
-    routesHeader.setFont (juce::FontOptions (11.0f).withStyle ("Bold"));
+    routesHeader.setText ("Mappings", juce::dontSendNotification);
+    routesHeader.setColour (juce::Label::textColourId, juce::Colour (textMuted));
+    routesHeader.setFont (Theme::caption (11.0f));
     addAndMakeVisible (routesHeader);
 
-    addButton.setColour (juce::TextButton::buttonColourId, juce::Colour (panel));
-    addButton.setColour (juce::TextButton::textColourOffId, juce::Colour (accent));
+    addButton.setColour (juce::TextButton::buttonColourId, juce::Colours::transparentBlack);
+    addButton.setColour (juce::TextButton::textColourOffId, juce::Colour (textMain));
     addButton.onClick = [this] { addRoute(); };
     addAndMakeVisible (addButton);
 
@@ -442,13 +434,13 @@ void ModMatrixComponent::paint (juce::Graphics& g)
 {
     auto bounds = getLocalBounds().toFloat();
     g.setColour (juce::Colour (bg));
-    g.fillRoundedRectangle (bounds, 10.0f);
+    g.fillRoundedRectangle (bounds, 18.0f);
     g.setColour (juce::Colour (stroke));
-    g.drawRoundedRectangle (bounds.reduced (0.5f), 10.0f, 1.0f);
+    g.drawRoundedRectangle (bounds.reduced (0.5f), 18.0f, 1.0f);
 
-    g.setColour (juce::Colour (textMuted));
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText ("On   Source     Target              Scope                  Amount",
+    g.setColour (juce::Colour (Theme::textFaint));
+    g.setFont (juce::FontOptions (10.0f));
+    g.drawText ("ON   SOURCE     TARGET              SCOPE                  AMOUNT",
                 viewport.getBounds().getX() + 8, routesHeader.getBottom() + 2, 640, 16,
                 juce::Justification::centredLeft);
 }
