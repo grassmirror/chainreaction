@@ -1,12 +1,8 @@
 #include "LockEditor.h"
-#include "Types.h"
+#include "Theme.h"
 
 namespace
 {
-constexpr juce::uint32 textMain = 0xfff2f4f8;
-constexpr juce::uint32 textMuted = 0xff8b93a7;
-constexpr juce::uint32 accentWarm = 0xffff6b4a;
-constexpr juce::uint32 stroke = 0xff252b3a;
 
 void setPercent (juce::Slider& s, double lo = 0.0, double hi = 1.0)
 {
@@ -37,16 +33,10 @@ void setSemis (juce::Slider& s, double lo, double hi)
     s.valueFromTextFunction = [] (const juce::String& t) { return t.getDoubleValue(); };
 }
 
-void styleSlider (juce::Slider& slider, juce::Colour thumb, juce::Colour track)
+void styleSlider (juce::Slider& slider)
 {
     slider.setSliderStyle (juce::Slider::LinearHorizontal);
     slider.setTextBoxStyle (juce::Slider::TextBoxRight, false, 62, 18);
-    slider.setColour (juce::Slider::thumbColourId, thumb);
-    slider.setColour (juce::Slider::trackColourId, track);
-    slider.setColour (juce::Slider::backgroundColourId, juce::Colour (0xff0e1118));
-    slider.setColour (juce::Slider::textBoxTextColourId, juce::Colour (textMain));
-    slider.setColour (juce::Slider::textBoxBackgroundColourId, juce::Colour (0xff0e1118));
-    slider.setColour (juce::Slider::textBoxOutlineColourId, juce::Colour (stroke));
 }
 }
 
@@ -57,15 +47,12 @@ LockEditor::LockEditor()
     {
         auto& row = rows[(size_t) i];
         row.toggle.setButtonText (names[i]);
-        row.toggle.setColour (juce::ToggleButton::textColourId, juce::Colour (textMain));
-        row.toggle.setColour (juce::ToggleButton::tickColourId, juce::Colour (accentWarm));
-        row.toggle.setColour (juce::ToggleButton::tickDisabledColourId, juce::Colour (textMuted));
         row.toggle.onClick = [this]
         {
             refreshEnablement();
             if (onChange) onChange();
         };
-        styleSlider (row.slider, juce::Colour (accentWarm), juce::Colour (0xff6b3426));
+        styleSlider (row.slider);
         row.slider.onValueChange = [this] { if (onChange) onChange(); };
         addAndMakeVisible (row.toggle);
         addAndMakeVisible (row.slider);

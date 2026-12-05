@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-command macOS build + install for Chain Reaction (VST3 / AU / Standalone).
+# One-command macOS build + install for Refractor (VST3 / AU / Standalone).
 # Run on a Mac with Xcode or Xcode Command Line Tools:
 #
 #   ./scripts/build-macos.sh
@@ -64,7 +64,7 @@ fi
 JOBS="${JOBS:-$(sysctl -n hw.ncpu 2>/dev/null || echo 4)}"
 SKIP_INSTALL="${SKIP_INSTALL:-0}"
 
-bold "=== Chain Reaction - macOS build ==="
+bold "=== Refractor - macOS build ==="
 echo "  archs:  $ARCHS"
 echo "  jobs:   $JOBS"
 echo "  root:   $ROOT"
@@ -95,16 +95,16 @@ bold "Building..."
 cmake --build build --config Release -j"$JOBS"
 
 ART="build/ChainReaction_artefacts/Release"
-VST3_SRC="$ART/VST3/Chain Reaction.vst3"
-AU_SRC="$ART/AU/Chain Reaction.component"
-APP_SRC="$ART/Standalone/Chain Reaction.app"
+VST3_SRC="$ART/VST3/Refractor.vst3"
+AU_SRC="$ART/AU/Refractor.component"
+APP_SRC="$ART/Standalone/Refractor.app"
 
 # JUCE may also emit artefacts without the Release/ subdir depending on generator.
-if [[ ! -d "$VST3_SRC" && -d "build/ChainReaction_artefacts/VST3/Chain Reaction.vst3" ]]; then
+if [[ ! -d "$VST3_SRC" && -d "build/ChainReaction_artefacts/VST3/Refractor.vst3" ]]; then
   ART="build/ChainReaction_artefacts"
-  VST3_SRC="$ART/VST3/Chain Reaction.vst3"
-  AU_SRC="$ART/AU/Chain Reaction.component"
-  APP_SRC="$ART/Standalone/Chain Reaction.app"
+  VST3_SRC="$ART/VST3/Refractor.vst3"
+  AU_SRC="$ART/AU/Refractor.component"
+  APP_SRC="$ART/Standalone/Refractor.app"
 fi
 
 missing=0
@@ -119,7 +119,7 @@ fi
 
 # Verify architectures when lipo is available.
 if command -v lipo >/dev/null 2>&1; then
-  BIN="$VST3_SRC/Contents/MacOS/Chain Reaction"
+  BIN="$VST3_SRC/Contents/MacOS/Refractor"
   if [[ -f "$BIN" ]]; then
     echo
     bold "VST3 architectures:"
@@ -133,14 +133,14 @@ AU_DST="$HOME/Library/Audio/Plug-Ins/Components"
 if [[ "$SKIP_INSTALL" != "1" ]]; then
   bold "Installing into user Plug-Ins folders..."
   mkdir -p "$VST3_DST" "$AU_DST"
-  rm -rf "$VST3_DST/Chain Reaction.vst3"
+  rm -rf "$VST3_DST/Refractor.vst3" "$VST3_DST/Chain Reaction.vst3"
   cp -R "$VST3_SRC" "$VST3_DST/"
   if [[ -d "$AU_SRC" ]]; then
-    rm -rf "$AU_DST/Chain Reaction.component"
+    rm -rf "$AU_DST/Refractor.component" "$AU_DST/Chain Reaction.component"
     cp -R "$AU_SRC" "$AU_DST/"
   fi
   mkdir -p "$HOME/Applications"
-  rm -rf "$HOME/Applications/Chain Reaction.app"
+  rm -rf "$HOME/Applications/Refractor.app" "$HOME/Applications/Chain Reaction.app"
   cp -R "$APP_SRC" "$HOME/Applications/" 2>/dev/null || true
 fi
 
@@ -154,13 +154,13 @@ echo "  Standalone: $APP_SRC"
 echo
 if [[ "$SKIP_INSTALL" != "1" ]]; then
   bold "Installed for Ableton:"
-  echo "  $VST3_DST/Chain Reaction.vst3"
-  [[ -d "$AU_DST/Chain Reaction.component" ]] && echo "  $AU_DST/Chain Reaction.component"
-  [[ -d "$HOME/Applications/Chain Reaction.app" ]] && echo "  $HOME/Applications/Chain Reaction.app"
+  echo "  $VST3_DST/Refractor.vst3"
+  [[ -d "$AU_DST/Refractor.component" ]] && echo "  $AU_DST/Refractor.component"
+  [[ -d "$HOME/Applications/Refractor.app" ]] && echo "  $HOME/Applications/Refractor.app"
   echo
   bold "Ableton Live:"
   echo "  1. Quit Live if it is open"
   echo "  2. Re-open Live (or Preferences -> Plug-Ins -> Rescan)"
-  echo "  3. Find Instruments -> Plug-Ins -> Chain Reaction (or AU Instruments)"
+  echo "  3. Find Instruments -> Plug-Ins -> Refractor (or AU Instruments)"
   echo "  4. Drop on a MIDI track; press transport - it follows project tempo"
 fi

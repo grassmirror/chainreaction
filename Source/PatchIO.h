@@ -50,6 +50,7 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         nx->setAttribute ("density", n.density);
         nx->setAttribute ("explore", n.explore);
         nx->setAttribute ("metric", n.metric);
+        nx->setAttribute ("toneDrift", n.toneDrift);
     }
     xml->setAttribute ("dropout", patch.settings.fx.dropout);
     xml->setAttribute ("tapeStop", patch.settings.fx.tapeStop);
@@ -92,6 +93,22 @@ inline std::unique_ptr<juce::XmlElement> toXml (const Patch& patch)
         e->setAttribute ("grain", n.cloud.grain);
         e->setAttribute ("spray", n.cloud.spray);
         e->setAttribute ("freeze", n.cloud.freeze);
+        e->setAttribute ("bassSine", n.bass.sine);
+        e->setAttribute ("bassWobble", n.bass.wobble);
+        e->setAttribute ("bassWobbleRate", n.bass.wobbleRate);
+        e->setAttribute ("bassWobbleShape", n.bass.wobbleShape);
+        e->setAttribute ("bassFmRatio", n.bass.fmRatio);
+        e->setAttribute ("bassFmIndex", n.bass.fmIndex);
+        e->setAttribute ("bassFmDecay", n.bass.fmDecay);
+        e->setAttribute ("bassOtt", n.bass.ott);
+        e->setAttribute ("bassGrit", n.bass.grit);
+        e->setAttribute ("bassFilter", n.bass.filter);
+        e->setAttribute ("bassFlavor", n.bass.flavor);
+        e->setAttribute ("layerOn", n.layer.on);
+        e->setAttribute ("layerKind", (int) n.layer.kind);
+        e->setAttribute ("layerLevel", n.layer.level);
+        e->setAttribute ("layerPitch", n.layer.pitch);
+        e->setAttribute ("layerDecay", n.layer.decay);
 
         e->setAttribute ("attack", n.env.attackMs);
         e->setAttribute ("hold", n.env.holdMs);
@@ -235,6 +252,7 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
         n.density = f (*nx, "density", d.density);
         n.explore = f (*nx, "explore", d.explore);
         n.metric = f (*nx, "metric", d.metric);
+        n.toneDrift = f (*nx, "toneDrift", d.toneDrift);
     }
     patch.settings.fx.dropout = f (xml, "dropout", 0.05);
     patch.settings.fx.tapeStop = f (xml, "tapeStop", 0.02);
@@ -282,6 +300,25 @@ inline bool fromXml (const juce::XmlElement& xml, Patch& patch)
             n.cloud.grain = f (*e, "grain", 0.4);
             n.cloud.spray = f (*e, "spray", 0.25);
             n.cloud.freeze = f (*e, "freeze", 0.0);
+            n.bass.sine = f (*e, "bassSine", 1.0);
+            n.bass.wobble = f (*e, "bassWobble", 0.0);
+            n.bass.wobbleRate = f (*e, "bassWobbleRate", 0.35);
+            n.bass.wobbleShape = f (*e, "bassWobbleShape", 0.0);
+            n.bass.fmRatio = f (*e, "bassFmRatio", 2.0);
+            n.bass.fmIndex = f (*e, "bassFmIndex", 0.0);
+            n.bass.fmDecay = f (*e, "bassFmDecay", 0.55);
+            n.bass.ott = f (*e, "bassOtt", 0.0);
+            n.bass.grit = f (*e, "bassGrit", 0.0);
+            n.bass.filter = f (*e, "bassFilter", 0.45);
+            n.bass.flavor = e->getIntAttribute ("bassFlavor", 0);
+            n.layer.on = e->getBoolAttribute ("layerOn", false);
+            n.layer.kind = (DrumKind) juce::jlimit (0, (int) DrumKind::count - 1,
+                                                    e->getIntAttribute ("layerKind", (int) DrumKind::texture));
+            if (n.layer.kind == DrumKind::sample)
+                n.layer.kind = DrumKind::texture;
+            n.layer.level = f (*e, "layerLevel", 0.5);
+            n.layer.pitch = f (*e, "layerPitch", 0.0);
+            n.layer.decay = f (*e, "layerDecay", 1.0);
 
             const auto d = defaultEnvelopeFor (n.kind);
             n.env.attackMs = f (*e, "attack", d.attackMs);

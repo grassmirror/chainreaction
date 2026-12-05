@@ -107,6 +107,26 @@ void ChainEngine::setPlaying (bool shouldPlay)
 
 void ChainEngine::setHostTempo (double bpm) { hostBpm = bpm; }
 
+void ChainEngine::triggerLayer (const DrumNode& node, const VoiceTrigger& main)
+{
+    const auto& layer = node.layer;
+    if (! layer.on || layer.level < 0.001f || layer.kind == DrumKind::sample || layer.kind == DrumKind::count)
+        return;
+
+    VoiceTrigger t = main;
+    t.kind = layer.kind;
+    t.sample = nullptr;
+    t.pitchSemis = main.pitchSemis + layer.pitch;
+    t.velocity = juce::jlimit (0.0f, 1.0f, main.velocity * layer.level);
+
+    const float d = juce::jlimit (0.1f, 4.0f, layer.decay);
+    t.env = defaultEnvelopeFor (layer.kind);
+    t.env.decayMs *= d;
+    t.env.gateMs *= d;
+    t.env.releaseMs *= d;
+    synth.trigger (t);
+}
+
 void ChainEngine::auditionNode (const juce::String& id)
 {
     const juce::ScopedLock sl (lock);
@@ -124,6 +144,7 @@ void ChainEngine::playAudition (DrumNode& node, juce::MidiBuffer& midiOut)
     trig.cloudGrain = node.cloud.grain;
     trig.cloudSpray = node.cloud.spray;
     trig.cloudFreeze = node.cloud.freeze;
+    trig.bass = node.bass;
     trig.env = node.env;
     trig.fx = node.fx;
     trig.sampleStart = node.sampleStart;
@@ -143,6 +164,7 @@ void ChainEngine::playAudition (DrumNode& node, juce::MidiBuffer& midiOut)
     }
     applyNodeModulation (trig, node);
     synth.trigger (trig);
+    triggerLayer (node, trig);
     node.flashing = true;
     recentFires.add (node.id);
 
@@ -418,6 +440,7 @@ void ChainEngine::triggerNodeSound (const DrumNode& node, const Hit& hit, int st
     trig.cloudGrain = node.cloud.grain;
     trig.cloudSpray = node.cloud.spray;
     trig.cloudFreeze = node.cloud.freeze;
+    trig.bass = node.bass;
     trig.env = node.env;
     trig.fx = node.fx;
     trig.sampleStart = node.sampleStart;
@@ -467,6 +490,7 @@ void ChainEngine::triggerNodeSound (const DrumNode& node, const Hit& hit, int st
         trig.startDelay += (int) (sr * juce::jlimit (5.0f, 80.0f, node.flamMs) * 0.001);
     }
     synth.trigger (trig);
+    triggerLayer (node, trig);
 
     const int note = midiNoteFor (node.kind);
     midiOut.addEvent (juce::MidiMessage::noteOn (10, note, (juce::uint8) juce::jlimit (1, 127, (int) (vel * 127))),
@@ -787,6 +811,7 @@ void ChainEngine::fireNeuralNode (const juce::String& nodeId, float velocity, co
     recentFires.add (nodeId);
     node->flashing = true;
     recordLockEvent (nodeId, hit, stepIndex, hit.velocity);
+    driftNeuralTone (*node, wireId);
 
     neuralAct[nodeId.toStdString()] = 0.0f;
     neuralRefractoryUntil[nodeId.toStdString()] = stepIndex + neuralRefractorySteps (*node);
@@ -1036,6 +1061,40 @@ std::unordered_map<std::string, float> ChainEngine::getNodeMeters()
     return synth.consumeNodePeaks();
 }
 
+void ChainEngine::driftNeuralTone (DrumNode& node, const juce::String& wireId)
+{
+    const float drift = juce::jlimit (0.0f, 1.0f, settings.neural.toneDrift);
+    if (drift < 0.001f || settings.locked || node.useSample)
+        return;
+
+    auto [it, isNew] = toneHome.try_emplace (node.id.toStdString(), ToneHome { node.tone.color, node.fx.cutoffHz });
+    juce::ignoreUnused (isNew);
+    const auto& home = it->second;
+    const float explore = juce::jlimit (0.0f, 1.0f, settings.neural.explore);
+
+    // Hebbian pull: the node that sent this pulse drags our color/cutoff toward its own.
+    const DrumNode* sender = nullptr;
+    if (auto* w = findWire (wireId))
+        sender = findNode (w->from);
+
+    float color = node.tone.color;
+    if (sender != nullptr)
+        color += (sender->tone.color - color) * drift * 0.09f;
+    color += (rng.nextFloat() - 0.5f) * drift * (0.03f + explore * 0.07f);
+    color += (home.color - color) * 0.015f; // homeostasis keeps it near where it started
+    node.tone.color = juce::jlimit (0.05f, 0.95f, color);
+
+    if (node.fx.filterType != FilterType::off)
+    {
+        float oct = std::log2 (juce::jmax (40.0f, node.fx.cutoffHz));
+        if (sender != nullptr && sender->fx.filterType != FilterType::off)
+            oct += (std::log2 (juce::jmax (40.0f, sender->fx.cutoffHz)) - oct) * drift * 0.07f;
+        oct += (rng.nextFloat() - 0.5f) * drift * (0.15f + explore * 0.35f);
+        oct += (std::log2 (juce::jmax (40.0f, home.cutoffHz)) - oct) * 0.015f;
+        node.fx.cutoffHz = juce::jlimit (60.0f, 16000.0f, std::pow (2.0f, oct));
+    }
+}
+
 void ChainEngine::resetNeuralState()
 {
     const juce::ScopedLock sl (lock);
@@ -1043,7 +1102,113 @@ void ChainEngine::resetNeuralState()
     neuralRefractoryUntil.clear();
     neuralSilence = 0;
     pending.clear();
+    // Forget drifted tone: put every module back where drift started.
+    for (auto& n : patch.nodes)
+    {
+        auto it = toneHome.find (n.id.toStdString());
+        if (it == toneHome.end()) continue;
+        n.tone.color = it->second.color;
+        n.fx.cutoffHz = it->second.cutoffHz;
+    }
+    toneHome.clear();
     ensureNeuralWeights();
+}
+
+void ChainEngine::mutateSoundDna (SoundDnaFamily family, float amount, const juce::String& onlyNodeId)
+{
+    const juce::ScopedLock sl (lock);
+    const float a = juce::jlimit (0.05f, 1.0f, amount);
+    auto jitter = [&] (float span) { return (rng.nextFloat() * 2.0f - 1.0f) * span * a; };
+    auto scale = [&] (float span) { return std::pow (2.0f, jitter (span)); };
+
+    for (auto& n : patch.nodes)
+    {
+        if (onlyNodeId.isNotEmpty() && n.id != onlyNodeId)
+            continue;
+
+        // Shared DNA: small moves around the current sound.
+        n.tone.tone = juce::jlimit (0.05f, 0.95f, n.tone.tone + jitter (0.12f));
+        n.tone.snap = juce::jlimit (0.05f, 0.95f, n.tone.snap + jitter (0.12f));
+        n.tone.color = juce::jlimit (0.05f, 0.95f, n.tone.color + jitter (0.12f));
+        n.pitch = juce::jlimit (-24.0f, 24.0f, n.pitch + jitter (1.0f));
+        n.gain = juce::jlimit (0.2f, 1.0f, n.gain * scale (0.15f));
+        n.env.decayMs = juce::jlimit (8.0f, 4000.0f, n.env.decayMs * scale (0.35f));
+        n.env.releaseMs = juce::jlimit (5.0f, 3000.0f, n.env.releaseMs * scale (0.3f));
+        if (n.fx.filterType != FilterType::off)
+            n.fx.cutoffHz = juce::jlimit (60.0f, 16000.0f, n.fx.cutoffHz * scale (0.5f));
+        n.fx.delaySend = juce::jlimit (0.0f, 1.0f, n.fx.delaySend + jitter (0.08f));
+        n.fx.reverbSend = juce::jlimit (0.0f, 1.0f, n.fx.reverbSend + jitter (0.08f));
+
+        if (n.kind == DrumKind::texture)
+        {
+            n.cloud.grain = juce::jlimit (0.0f, 1.0f, n.cloud.grain + jitter (0.15f));
+            n.cloud.spray = juce::jlimit (0.0f, 1.0f, n.cloud.spray + jitter (0.15f));
+        }
+        if (n.kind == DrumKind::sub)
+        {
+            n.bass.wobble = juce::jlimit (0.0f, 1.0f, n.bass.wobble + jitter (0.1f));
+            n.bass.fmIndex = juce::jlimit (0.0f, 1.0f, n.bass.fmIndex + jitter (0.1f));
+            n.bass.filter = juce::jlimit (0.0f, 1.0f, n.bass.filter + jitter (0.1f));
+        }
+
+        // Family bias on top of the nudge.
+        switch (family)
+        {
+            case SoundDnaFamily::muted:
+                n.tone.color = juce::jlimit (0.05f, 0.95f, n.tone.color - 0.08f * a);
+                n.tone.snap = juce::jlimit (0.05f, 0.95f, n.tone.snap - 0.08f * a);
+                n.env.decayMs *= 1.0f - 0.12f * a;
+                if (n.fx.filterType == FilterType::off)
+                {
+                    n.fx.filterType = FilterType::lowpass;
+                    n.fx.cutoffHz = 3500.0f;
+                    n.fx.resonance = 0.15f;
+                }
+                else if (n.fx.filterType == FilterType::lowpass)
+                    n.fx.cutoffHz = juce::jmax (300.0f, n.fx.cutoffHz * (1.0f - 0.3f * a));
+                n.fx.eqHigh = juce::jlimit (-12.0f, 12.0f, n.fx.eqHigh - 1.5f * a);
+                break;
+            case SoundDnaFamily::delayed:
+                n.fx.delaySend = juce::jlimit (0.0f, 0.9f, n.fx.delaySend + 0.15f * a);
+                n.fx.reverbSend = juce::jlimit (0.0f, 0.9f, n.fx.reverbSend + 0.1f * a);
+                n.env.releaseMs *= 1.0f + 0.25f * a;
+                n.tone.color = juce::jlimit (0.05f, 0.95f, n.tone.color - 0.04f * a);
+                break;
+            case SoundDnaFamily::lowChaos:
+                n.pitchDrift *= 1.0f - 0.6f * a;
+                n.velocityDrift *= 1.0f - 0.5f * a;
+                n.chanceDrift *= 1.0f - 0.6f * a;
+                n.rollChance *= 1.0f - 0.5f * a;
+                n.flamChance *= 1.0f - 0.5f * a;
+                break;
+            case SoundDnaFamily::technical:
+                n.tone.snap = juce::jlimit (0.05f, 0.95f, n.tone.snap + 0.1f * a);
+                n.tone.color = juce::jlimit (0.05f, 0.95f, n.tone.color + 0.08f * a);
+                n.env.decayMs *= 1.0f - 0.2f * a;
+                n.fx.reverbSend *= 1.0f - 0.3f * a;
+                n.fx.eqHigh = juce::jlimit (-12.0f, 12.0f, n.fx.eqHigh + 1.5f * a);
+                break;
+            case SoundDnaFamily::nudge:
+            case SoundDnaFamily::count:
+            default:
+                break;
+        }
+    }
+
+    if (onlyNodeId.isEmpty())
+    {
+        if (family == SoundDnaFamily::lowChaos)
+        {
+            settings.chaos *= 1.0f - 0.5f * a;
+            settings.damage *= 1.0f - 0.4f * a;
+        }
+        else if (family == SoundDnaFamily::delayed)
+        {
+            settings.master.delayMix = juce::jlimit (0.0f, 1.0f, settings.master.delayMix + 0.08f * a);
+            settings.master.delayFeedback = juce::jlimit (0.0f, 0.92f, settings.master.delayFeedback + 0.05f * a);
+            synth.setMaster (settings.master);
+        }
+    }
 }
 
 void ChainEngine::process (juce::AudioBuffer<float>& buffer, juce::MidiBuffer& midiOut)

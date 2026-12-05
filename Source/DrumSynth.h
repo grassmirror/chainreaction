@@ -16,6 +16,7 @@ struct VoiceTrigger
     float cloudGrain = 0.4f;
     float cloudSpray = 0.25f;
     float cloudFreeze = 0.0f;
+    BassSculpt bass;
     Envelope env;
     ModuleFx fx;
     const juce::AudioBuffer<float>* sample = nullptr;
@@ -89,6 +90,9 @@ private:
         float grainPos = 0.0f;
         float grainRatio = 1.0f;
         float freezeZ = 0.0f;
+        BassSculpt bass;
+        float bassLfoPhase = 0.0f;
+        float bassOttEnv = 0.0f;
         float freq = 100.0f;
         float pitchRatio = 1.0f;
         double samplePos = 0.0;

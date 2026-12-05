@@ -63,6 +63,10 @@ public:
     /** Apply a sound/FX/master palette pack — keeps graph, steps, samples, mode. */
     bool applyPalette (const juce::String& name);
 
+    /** Mutate sounds around their current values, biased toward a family.
+        Empty `onlyNodeId` = every module. */
+    void mutateSoundDna (SoundDnaFamily family, float amount, const juce::String& onlyNodeId = {});
+
     /** Preview one module on the next audio block. Does not propagate the graph. */
     void auditionNode (const juce::String& id);
 
@@ -107,6 +111,8 @@ private:
     bool neuralIsRefractory (const juce::String& nodeId, int stepIndex) const;
     void triggerNodeSound (const DrumNode& node, const Hit& hit, int stepIndex, int sampleOffset, juce::MidiBuffer& midiOut);
     void playAudition (DrumNode& node, juce::MidiBuffer& midiOut);
+    void triggerLayer (const DrumNode& node, const VoiceTrigger& main);
+    void driftNeuralTone (DrumNode& node, const juce::String& wireId);
     void recordLockEvent (const juce::String& nodeId, const Hit& hit, int stepIndex, float velocity);
     /** Smooth value-noise in -1..1 that wanders at the node's drift rate. */
     float driftValue (const DrumNode& node, int channel) const;
@@ -163,6 +169,8 @@ private:
 
     std::unordered_map<std::string, float> neuralAct;
     std::unordered_map<std::string, int> neuralRefractoryUntil;
+    struct ToneHome { float color = 0.5f; float cutoffHz = 8000.0f; };
+    std::unordered_map<std::string, ToneHome> toneHome; // where tone drift started
     int neuralSilence = 0;
 
     bool decodeSample (const juce::File& file, SampleData& out);
