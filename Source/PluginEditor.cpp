@@ -120,14 +120,22 @@ void LabeledSlider::sliderValueChanged (juce::Slider*)
         valueLabel.setText (slider.getTextFromValue (slider.getValue()), juce::dontSendNotification);
 }
 
+void LabeledSlider::setValueAlwaysVisible (bool shouldShow)
+{
+    alwaysShowValue = shouldShow;
+    valueLabel.setEditable (shouldShow, true, false);
+    valueLabel.setMouseCursor (shouldShow ? juce::MouseCursor::IBeamCursor : juce::MouseCursor::NormalCursor);
+    updateValueVisibility();
+}
+
 void LabeledSlider::updateValueVisibility()
 {
-    const bool show = isEnabled() && (isMouseOverOrDragging (true) || slider.isMouseButtonDown()
-                                      || valueLabel.isBeingEdited());
-    if (show)
+    const bool active = isEnabled() && (isMouseOverOrDragging (true) || slider.isMouseButtonDown()
+                                        || valueLabel.isBeingEdited());
+    if (active || alwaysShowValue)
         sliderValueChanged (&slider);
-    valueLabel.setVisible (show);
-    label.setColour (juce::Label::textColourId, juce::Colour (show ? textMain : textMuted));
+    valueLabel.setVisible (active || alwaysShowValue);
+    label.setColour (juce::Label::textColourId, juce::Colour (active ? textMain : textMuted));
 }
 
 void LabeledSlider::setEnabled (bool shouldBeEnabled)
@@ -309,6 +317,7 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel.getObject());
     juce::Typeface::clearTypefaceCache();
     setLookAndFeel (&lookAndFeel.getObject());
+    setWantsKeyboardFocus (true);
 
     brandLabel.setText ("REFRACTOR", juce::dontSendNotification);
     brandLabel.setFont (Theme::caption (15.0f, true).withExtraKerningFactor (0.28f));
@@ -455,8 +464,16 @@ ChainReactionAudioProcessorEditor::ChainReactionAudioProcessorEditor (ChainReact
     };
 
     // ---- global controls ----
-    bpmSlider.getSlider().setRange (60.0, 240.0, 0.1);
-    bpmSlider.getSlider().setTextValueSuffix (" bpm");
+    {
+        auto& bpm = bpmSlider.getSlider();
+        bpm.setRange (60.0, 240.0, 1.0);
+        bpm.textFromValueFunction = [] (double v) { return juce::String (juce::roundToInt (v)); };
+        bpm.valueFromTextFunction = [] (const juce::String& t)
+        {
+            return (double) juce::roundToInt (t.retainCharacters ("0123456789.").getDoubleValue());
+        };
+        bpmSlider.setValueAlwaysVisible (true);
+    }
     setPercent (chaosSlider.getSlider());
     auto& swing = swingSlider.getSlider();
     swing.setRange (0.0, 1.0, 0.01);
@@ -1180,6 +1197,10 @@ void ChainReactionAudioProcessorEditor::setEditorView (EditorView view, bool pus
         }
     }
 
+    if (view == EditorView::reaction || view == EditorView::neural)
+        if (proc.getEngine().ensureStarterWires() && view == EditorView::neural)
+            proc.getEngine().resetNeuralState();
+
     if (view == EditorView::sequencer && inspectWireId.isNotEmpty())
     {
         inspectWireId = {};
@@ -1726,6 +1747,17 @@ void ChainReactionAudioProcessorEditor::updateBottomVisibility()
         c->setVisible (! neural && tab == 3);
 }
 
+bool ChainReactionAudioProcessorEditor::keyPressed (const juce::KeyPress& key)
+{
+    // In a host, Space belongs to the host transport, which Refractor already follows.
+    if (key == juce::KeyPress::spaceKey && proc.wrapperType == juce::AudioProcessor::wrapperType_Standalone)
+    {
+        playButton.triggerClick();
+        return true;
+    }
+    return false;
+}
+
 void ChainReactionAudioProcessorEditor::timerCallback()
 {
     playButton.setButtonText (proc.getEngine().isPlaying() ? "Stop" : "Play");
@@ -1797,8 +1829,7 @@ void ChainReactionAudioProcessorEditor::paint (juce::Graphics& g)
         else if (editorView == EditorView::mixer)
             g.drawFittedText ("Each strip is a module.\n\n"
                               "Fader = level. Meter shows live peaks.\n\n"
-                              "M mute · S solo · pan below the fader.\n\n"
-                              "L / M / H is a simple 3-band EQ (−12 to +12 dB).\n\n"
+                              "Pan and Low / Mid / High EQ (−12 to +12 dB) sit below the fader, with Mute and Solo at the bottom.\n\n"
                               "Click a strip to open it in the inspector.",
                               tips.removeFromTop (300), juce::Justification::topLeft, 18);
         else if (editorView == EditorView::sequencer)

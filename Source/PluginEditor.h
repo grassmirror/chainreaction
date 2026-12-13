@@ -31,6 +31,8 @@ public:
     void resized() override;
     juce::Slider& getSlider() { return slider; }
     void setEnabled (bool shouldBeEnabled);
+    /** Keep the value visible and make it click-to-type (for values you type often, like BPM). */
+    void setValueAlwaysVisible (bool shouldShow);
 
     void mouseEnter (const juce::MouseEvent&) override { updateValueVisibility(); }
     void mouseExit (const juce::MouseEvent&) override { updateValueVisibility(); }
@@ -43,6 +45,7 @@ private:
 
     juce::Label label, valueLabel;
     juce::Slider slider;
+    bool alwaysShowValue = false;
 };
 
 class LabeledCombo : public juce::Component
@@ -110,6 +113,7 @@ public:
 
     void paint (juce::Graphics&) override;
     void resized() override;
+    bool keyPressed (const juce::KeyPress& key) override;
 
 private:
     void timerCallback() override;

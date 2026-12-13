@@ -42,7 +42,7 @@ private:
         MixerComponent& owner;
         juce::String nodeId;
         juce::Label name;
-        juce::TextButton mute { "M" }, solo { "S" };
+        juce::TextButton mute { "MUTE" }, solo { "SOLO" };
         juce::Slider fader, pan, eqLow, eqMid, eqHigh;
         float meter = 0.0f;
         float meterSmooth = 0.0f;

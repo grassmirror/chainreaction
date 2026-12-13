@@ -7,7 +7,8 @@ constexpr juce::uint32 stroke = Theme::hairline;
 using Theme::textMain;
 using Theme::textMuted;
 using Theme::accent;
-constexpr int stripW = 92;
+constexpr int stripW = 112;
+constexpr int legendH = 14;
 }
 
 MixerComponent::Strip::Strip (MixerComponent& o, const juce::String& id)
@@ -135,33 +136,37 @@ void MixerComponent::Strip::paint (juce::Graphics& g)
                                                          : juce::Colour (0xff76767c));
     g.fillRoundedRectangle (fill, 2.0f);
 
-    g.setColour (juce::Colour (Theme::textFaint));
-    g.setFont (juce::FontOptions (8.0f));
-    g.drawText ("L", eqLow.getBounds().translated (0, 14), juce::Justification::centred);
-    g.drawText ("M", eqMid.getBounds().translated (0, 14), juce::Justification::centred);
-    g.drawText ("H", eqHigh.getBounds().translated (0, 14), juce::Justification::centred);
-    g.drawText ("PAN", pan.getBounds().withTrimmedTop (pan.getHeight() - 10), juce::Justification::centred);
+    g.setColour (juce::Colour (textMuted));
+    g.setFont (Theme::caption (9.0f));
+    auto legend = [&] (const juce::Component& c, const char* text)
+    {
+        g.drawText (text, c.getBounds().withY (c.getBottom()).withHeight (legendH), juce::Justification::centred);
+    };
+    legend (eqLow, "LOW");
+    legend (eqMid, "MID");
+    legend (eqHigh, "HIGH");
+    legend (pan, "PAN");
 }
 
 void MixerComponent::Strip::resized()
 {
-    auto r = getLocalBounds().reduced (8, 8);
+    auto r = getLocalBounds().reduced (8, 10);
     name.setBounds (r.removeFromTop (18));
-    r.removeFromTop (4);
-    auto ms = r.removeFromTop (22);
-    mute.setBounds (ms.removeFromLeft (ms.getWidth() / 2).reduced (2, 0));
-    solo.setBounds (ms.reduced (2, 0));
-    r.removeFromTop (6);
+    r.removeFromTop (8);
 
-    auto eq = r.removeFromBottom (52);
-    const int ew = eq.getWidth() / 3;
-    eqLow.setBounds (eq.removeFromLeft (ew).reduced (2, 0));
-    eqMid.setBounds (eq.removeFromLeft (ew).reduced (2, 0));
-    eqHigh.setBounds (eq.reduced (2, 0));
+    solo.setBounds (r.removeFromBottom (28));
+    r.removeFromBottom (6);
+    mute.setBounds (r.removeFromBottom (28));
     r.removeFromBottom (12);
 
-    pan.setBounds (r.removeFromBottom (40).withSizeKeepingCentre (40, 40));
-    r.removeFromBottom (4);
+    auto eq = r.removeFromBottom (34 + legendH);
+    const int ew = eq.getWidth() / 3;
+    for (auto* k : { &eqLow, &eqMid, &eqHigh })
+        k->setBounds (eq.removeFromLeft (ew).removeFromTop (34).withSizeKeepingCentre (34, 34));
+    r.removeFromBottom (10);
+
+    pan.setBounds (r.removeFromBottom (52 + legendH).removeFromTop (52).withSizeKeepingCentre (52, 52));
+    r.removeFromBottom (10);
 
     fader.setBounds (r.withTrimmedLeft (14).reduced (4, 0));
 }

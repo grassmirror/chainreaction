@@ -1114,6 +1114,31 @@ void ChainEngine::resetNeuralState()
     ensureNeuralWeights();
 }
 
+Patterns::Style ChainEngine::generatePattern (Patterns::Style style, float variation, const juce::String& onlyNodeId,
+                                              const std::vector<Patterns::Favourite>& favourites)
+{
+    const juce::ScopedLock sl (lock);
+    return Patterns::generate (patch.nodes, style, variation, rng, onlyNodeId, favourites);
+}
+
+void ChainEngine::varyPattern (float amount, const juce::String& onlyNodeId)
+{
+    const juce::ScopedLock sl (lock);
+    Patterns::vary (patch.nodes, amount, rng, onlyNodeId);
+}
+
+void ChainEngine::applyPatternFavourite (const Patterns::Favourite& fav, const juce::String& onlyNodeId)
+{
+    const juce::ScopedLock sl (lock);
+    Patterns::apply (patch.nodes, fav, onlyNodeId);
+}
+
+Patterns::Favourite ChainEngine::capturePattern (Patterns::Style style, const juce::String& name) const
+{
+    const juce::ScopedLock sl (lock);
+    return Patterns::capture (patch.nodes, style, name);
+}
+
 void ChainEngine::mutateSoundDna (SoundDnaFamily family, float amount, const juce::String& onlyNodeId)
 {
     const juce::ScopedLock sl (lock);
@@ -1442,6 +1467,50 @@ bool ChainEngine::addWire (const juce::String& from, const juce::String& to)
     return true;
 }
 
+bool ChainEngine::ensureStarterWires()
+{
+    const juce::ScopedLock sl (lock);
+    if (! patch.wires.empty() || patch.nodes.size() < 2)
+        return false;
+
+    size_t hub = 0;
+    for (size_t i = 0; i < patch.nodes.size(); ++i)
+        if (patch.nodes[i].kind == DrumKind::kick) { hub = i; break; }
+
+    auto add = [this] (const DrumNode& a, const DrumNode& b, float chance, int delay)
+    {
+        Wire w;
+        w.id = makeId ("w");
+        w.from = a.id;
+        w.to = b.id;
+        w.chance = chance;
+        w.delay = delay;
+        w.neuralWeight = chance;
+        patch.wires.push_back (w);
+    };
+
+    std::vector<size_t> others;
+    for (size_t i = 0; i < patch.nodes.size(); ++i)
+        if (i != hub) others.push_back (i);
+
+    for (size_t k = 0; k < others.size(); ++k)
+    {
+        const auto& from = patch.nodes[hub];
+        const auto& to = patch.nodes[others[k]];
+        add (from, to, 0.55f + rng.nextFloat() * 0.3f, 1 + (int) (k % 3));
+        // Chain each to the next, and the last back to the hub, so activity circulates.
+        const auto& next = k + 1 < others.size() ? patch.nodes[others[k + 1]] : patch.nodes[hub];
+        add (to, next, 0.35f + rng.nextFloat() * 0.3f, 1 + rng.nextInt (3));
+    }
+
+    bool seeded = false;
+    for (const auto& n : patch.nodes)
+        seeded = seeded || n.seedEvery > 0;
+    if (! seeded)
+        patch.nodes[hub].seedEvery = 16;
+    return true;
+}
+
 void ChainEngine::removeWire (const juce::String& id)
 {
     const juce::ScopedLock sl (lock);
@@ -1570,25 +1639,7 @@ void ChainEngine::randomizePattern (const RandomizeOptions& options)
     if (options.pattern)
     {
         if (settings.mode == PatchMode::sequencer)
-        {
-            for (auto& n : patch.nodes)
-            {
-                n.seqLength = 8 + rng.nextInt (9); // 8..16
-                for (int i = 0; i < lockSteps; ++i)
-                {
-                    auto& s = n.seqSteps[(size_t) i];
-                    s.locks = {};
-                    if (i >= n.seqLength || rng.nextFloat() > 0.45f)
-                    {
-                        s.velocity = 0.0f;
-                        s.chance = 1.0f;
-                        continue;
-                    }
-                    s.velocity = 0.35f + rng.nextFloat() * 0.65f;
-                    s.chance = rng.nextFloat() < 0.35f ? (0.4f + rng.nextFloat() * 0.55f) : 1.0f;
-                }
-            }
-        }
+            Patterns::generate (patch.nodes, Patterns::Style::any, 0.35f, rng, {}, {});
         else
         {
             for (auto& w : patch.wires)
@@ -1613,13 +1664,15 @@ void ChainEngine::randomizePattern (const RandomizeOptions& options)
                 n.rollMode = (RollMode) rng.nextInt ({ 0, 6 });
         }
 
+        // Sound/FX rolls lean dark and warm: pitch mostly down, little snap, lowpass over highpass.
+        const bool bright = n.kind == DrumKind::hat || n.kind == DrumKind::openhat || n.kind == DrumKind::crash;
         if (options.sound)
         {
-            n.pitch = rng.nextFloat() * 8.0f - 4.0f;
-            n.gain = 0.35f + rng.nextFloat() * 0.6f;
-            n.tone.tone = 0.15f + rng.nextFloat() * 0.7f;
-            n.tone.snap = 0.1f + rng.nextFloat() * 0.8f;
-            n.tone.color = 0.15f + rng.nextFloat() * 0.7f;
+            n.pitch = rng.nextFloat() * 6.0f - (bright ? 3.5f : 5.0f);
+            n.gain = 0.4f + rng.nextFloat() * 0.5f;
+            n.tone.tone = 0.15f + rng.nextFloat() * 0.5f;
+            n.tone.snap = 0.08f + rng.nextFloat() * 0.45f;
+            n.tone.color = 0.12f + rng.nextFloat() * (bright ? 0.5f : 0.42f);
         }
 
         if (options.envelope)
@@ -1632,17 +1685,30 @@ void ChainEngine::randomizePattern (const RandomizeOptions& options)
             n.env.gateMs = base.gateMs * (0.4f + rng.nextFloat() * 1.4f);
             n.env.releaseMs = base.releaseMs * (0.5f + rng.nextFloat() * 1.5f);
             n.env.curve = juce::jlimit (0.0f, 1.0f, base.curve + (rng.nextFloat() - 0.5f) * 0.4f);
-            n.env.pitchEnvSemis = base.pitchEnvSemis + (rng.nextFloat() - 0.5f) * 8.0f;
-            n.env.pitchEnvMs = juce::jmax (5.0f, base.pitchEnvMs * (0.5f + rng.nextFloat()));
+            // Keep the kind's own sweep direction; big fast sweeps are what sound chirpy.
+            n.env.pitchEnvSemis = base.pitchEnvSemis * (0.5f + rng.nextFloat() * 0.7f) + (rng.nextFloat() - 0.5f) * 1.5f;
+            n.env.pitchEnvMs = juce::jmax (8.0f, base.pitchEnvMs * (0.8f + rng.nextFloat() * 0.8f));
         }
 
         if (options.moduleFx)
         {
-            n.fx.filterType = (FilterType) rng.nextInt (4);
-            n.fx.cutoffHz = 200.0f + rng.nextFloat() * 10000.0f;
-            n.fx.resonance = rng.nextFloat() * 0.7f;
-            n.fx.drive = rng.nextFloat() * 0.55f;
-            n.fx.crush = rng.nextFloat() < 0.35f ? rng.nextFloat() * 0.6f : 0.0f;
+            const float roll = rng.nextFloat();
+            if (roll < 0.3f)
+                n.fx.filterType = FilterType::off;
+            else if (roll < 0.88f || ! bright)
+                n.fx.filterType = FilterType::lowpass;
+            else
+                n.fx.filterType = FilterType::highpass;
+
+            if (n.fx.filterType == FilterType::lowpass)
+                n.fx.cutoffHz = 700.0f * std::pow (2.0f, rng.nextFloat() * 3.4f); // ~700 Hz – 7.4 kHz
+            else if (n.fx.filterType == FilterType::highpass)
+                n.fx.cutoffHz = 120.0f + rng.nextFloat() * 380.0f;               // gentle low cut only
+            else
+                n.fx.cutoffHz = 8000.0f;
+            n.fx.resonance = rng.nextFloat() * 0.4f;
+            n.fx.drive = rng.nextFloat() * 0.4f;
+            n.fx.crush = rng.nextFloat() < 0.15f ? rng.nextFloat() * 0.35f : 0.0f;
             n.fx.pan = rng.nextFloat() * 1.4f - 0.7f;
             n.fx.delaySend = rng.nextFloat() < 0.55f ? rng.nextFloat() * 0.7f : 0.0f;
             n.fx.reverbSend = rng.nextFloat() < 0.55f ? rng.nextFloat() * 0.75f : 0.0f;
@@ -1690,7 +1756,7 @@ void ChainEngine::randomizePattern (const RandomizeOptions& options)
         m.reverbDamping = rng.nextFloat();
         m.reverbWidth = 0.5f + rng.nextFloat() * 0.5f;
         m.reverbMix = 0.3f + rng.nextFloat() * 0.7f;
-        m.filter = rng.nextFloat() * 1.2f - 0.6f;
+        m.filter = rng.nextFloat() < 0.8f ? -rng.nextFloat() * 0.35f : rng.nextFloat() * 0.08f; // mostly warm lowpass
         m.glue = rng.nextFloat() * 0.55f;
         m.output = 0.45f + rng.nextFloat() * 0.4f;
         synth.setMaster (m);

@@ -39,6 +39,8 @@ private:
     void timerCallback() override;
     void showCanvasMenu (juce::Point<float> pos);
     void keepNodesInside();
+    /** Modules sitting on top of each other (e.g. sequencer-only presets) get laid out in a ring. */
+    void spreadStackedNodes();
     juce::Rectangle<float> nodeBounds (const DrumNode& n) const;
     struct Chip
     {

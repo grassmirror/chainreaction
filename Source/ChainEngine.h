@@ -1,6 +1,7 @@
 #pragma once
 
 #include "DrumSynth.h"
+#include "Patterns.h"
 #include "Types.h"
 #include <deque>
 #include <memory>
@@ -34,6 +35,9 @@ public:
     juce::String addNode (DrumKind kind, float x, float y);
     void removeNode (const juce::String& id);
     bool addWire (const juce::String& from, const juce::String& to);
+    /** For sequencer-only patches opened in Reaction/Neural: if there are no wires, add a starter loop
+        (first kick, or first module, feeds the rest) and make sure something seeds. Returns true if changed. */
+    bool ensureStarterWires();
     void removeWire (const juce::String& id);
     juce::StringArray consumeFlashes();
 
@@ -66,6 +70,13 @@ public:
     /** Mutate sounds around their current values, biased toward a family.
         Empty `onlyNodeId` = every module. */
     void mutateSoundDna (SoundDnaFamily family, float amount, const juce::String& onlyNodeId = {});
+
+    /** Sequencer steps only — sounds, FX and machine stay as they are. Empty onlyNodeId = every lane. */
+    Patterns::Style generatePattern (Patterns::Style style, float variation, const juce::String& onlyNodeId = {},
+                          const std::vector<Patterns::Favourite>& favourites = {});
+    void varyPattern (float amount, const juce::String& onlyNodeId = {});
+    void applyPatternFavourite (const Patterns::Favourite& fav, const juce::String& onlyNodeId = {});
+    Patterns::Favourite capturePattern (Patterns::Style style, const juce::String& name) const;
 
     /** Preview one module on the next audio block. Does not propagate the graph. */
     void auditionNode (const juce::String& id);

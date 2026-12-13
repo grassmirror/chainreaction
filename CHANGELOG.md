@@ -34,8 +34,19 @@ When we ship something, append under **Unreleased** (or cut a dated section).
 - **Bass sculpt** on Sub — dubby sine baseline plus Sine, Wobble, LFO rate/shape, **FM ratio/index/decay**, OTT, Grit, Filter; **Dice bass** cycles Dubby sine / Pressure / Dirty / Filtered / Wobble / Growl / FM punch
 - **Sound DNA** (Randomize → Sound DNA) — mutates tone, envelope, filter and sends around the current sound, biased toward a family: Nudge, Muted, Delayed, Low chaos, Technical; all modules or the selected one only
 - **Tone drift** (Neural) — Hebbian on tone: each fire pulls a module's color and cutoff toward the module that triggered it, with slow pull-back home; Reset memory restores the original tone
+- **Spacebar play/stop** in Standalone (in a host, Space stays with the host transport)
+- **BPM entry** — the BPM value is always shown; click it to type a tempo; BPM is whole numbers only
+- **Pattern generator** (Sequencer toolbar, inspired by Isotonik's Patternarium) — rolls steps only (on/off, velocity, chance); sound, envelope, FX, feel, machine and master are untouched
+  - Style picker: Any, four-on-the-floor, techno, house, dub techno, broken beat, breaks, dnb, dembow, half-time, minimal, electro
+  - Role-aware library: kick, bass, snare/clap, ghost, hats, open hat, perc and texture get parts that fit together (backbeats, offbeat hats, kick anchors)
+  - **Roll pattern** rewrites every lane, **Roll lane** only the selected module; **Variation** sets how far the roll strays from the template (shifts, drops, ghosts, pickups, humanize) while kick and backbeat anchors stay put
+  - **Vary** mutates the current pattern a little so it stays recognisable
+  - **Like** saves the current pattern as a favourite (`~/Documents/Refractor/Pattern Favourites.xml`); **Favourites** menu recalls it to all lanes or one lane, or deletes it; favourites also seed some future rolls of the same style
+  - The main Randomize → pattern in Sequencer mode now uses the musical generator instead of pure chance
 
 ### Changed
+- **Mixer strips** — big MUTE and SOLO buttons at the bottom of each strip; larger pan and EQ knobs with LOW / MID / HIGH / PAN labels under the fader; wider strips
+- **Right-click menu** on the graph opens at the cursor (the new module still lands where you clicked)
 - **Product name** is now **Refractor** (VST3 / AU / Standalone, UI brand, user preset folder)
 - Master/machine defaults lean warmer and more Drift-like (delay/reverb/glue, lower chaos/damage)
 - Texture voice softened and shortened; richer per-hit variation
@@ -48,6 +59,8 @@ When we ship something, append under **Unreleased** (or cut a dated section).
   - Sequencer, mod matrix, lock editor, tone pad, envelope and sample views share the same kit
 
 ### Fixed
+- **Randomize no longer sounds high, chirpy and tinny** — rolls lean dark/warm: pitch mostly down, lower snap/color, pitch sweeps keep each drum's direction and stay gentle, module filters favour lowpass (highpass only as a mild low-cut on hats/cymbals, no random bandpass), less crush/resonance, master filter mostly warm lowpass
+- **Seq presets in Neural / Reaction** — the Seq Four Floor / Broken Seven / Hat Rain presets no longer pile every module on top of each other with no wires: they now have a layout and wiring, stacked modules are spread into a ring automatically, and a patch with no wires gets a starter loop (kick feeds the rest) when you switch to Neural or Reaction
 - **BPM slider** in Standalone actually drives reaction timing (host playhead no longer overrides with a fixed tempo)
 
 ### Docs
@@ -56,19 +69,15 @@ When we ship something, append under **Unreleased** (or cut a dated section).
 ### Planned
 - **UI refresh, part 2** — smooth curve displays with draggable nodes (EQ / filter response in the Mixer and module FX, envelope shape in the Envelope tab); simpler header with a plain `+` for add module
 - **Help panel on hover** — hovering any control, tab, or module shows what it does in a small info panel (name, what it affects, typical range), so you can learn the instrument without leaving the canvas
-- **Sequencer: randomize pattern only** — a one-click "Randomize pattern" in the Sequencer that rewrites steps (on/off, velocity, chance) and leaves sound, envelope, FX, feel, machine and master untouched; per-lane option too
-- **Musical pattern generator** (inspired by Isotonik's Patternarium) — draw from a library of common, grooving patterns instead of pure chance
-  - Style families: four-on-the-floor, techno, house, dub techno, broken beat, breaks, dnb, dembow, half-time / trap, minimal, electro
-  - Role-aware: kick, snare/clap, hats, perc and texture each get parts that fit together (backbeats on 2 and 4, offbeat hats, kick anchors), not independent dice
-  - Controlled variation: mutate a known pattern by a small amount (ghosts, pickups, fills on bar 4) so it stays recognisable
-  - Keep a favourite / "like" list so good results can be recalled and steer future rolls
- — a MIDI Map tab for hardware like the Korg nanoKONTROL
+- **Stereo width** — per-module width control (mono → wide) in the Mixer and module FX, plus a master width
+- **More palettes** — expand beyond the current 10 packs (e.g. more dub/techno, ambient, electro, breaks and industrial skins)
+- **Palette morph matrix** — a new view where 2–4 palettes sit at the corners of an XY pad; drag a puck to crossfade every module's tone, envelope, filter and sends plus the master between them, live while playing; puck position saves with the patch and is MIDI-mappable / LFO-able
+- **Sample zoom, trim and slice** — zoom into the sample waveform (scroll / pinch, drag to pan) and set start/end and fades precisely with the mouse; click to add slice markers and send slices to new Sample modules or step locks
+- **MIDI mapping** — a MIDI Map tab for hardware like the Korg nanoKONTROL
   - Assign any CC (knob, fader, button) to any parameter on any module, plus global and master controls
   - MIDI learn: click a parameter, move a control, done; a mapping list shows CC → module · parameter with min/max range and invert
   - Buttons can toggle (mute, solo, lock, play) or trigger (randomize, Sound DNA, palette)
   - Mappings save with the patch; works in Standalone (MIDI input device picker) and as a plugin (host MIDI)
-- **Right-click menu at the cursor** — the Add module / Delete module menu opens right where you right-clicked on the graph, and the new module lands at that spot (currently the menu attaches to the whole graph so it pops up at the edge)
-
 ---
 
 ## 0.1.0 — earlier foundation
