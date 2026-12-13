@@ -651,18 +651,23 @@ Patch seqFourFloor()
     Patch p;
     p.name = "Seq Four Floor";
     p.settings.mode = PatchMode::sequencer;
-    auto kick = node ("kick", DrumKind::kick, 0, 0, 0, 0.0f, RollMode::none);
+    auto kick = node ("kick", DrumKind::kick, 120, 200, 16, 0.0f, RollMode::none);
     kick.seqLength = 16;
     setStep (kick, 0, 1.0f); setStep (kick, 4, 0.9f); setStep (kick, 8, 1.0f); setStep (kick, 12, 0.85f);
-    auto hat = node ("hat", DrumKind::hat, 0, 0, 0, 0.2f, RollMode::roll);
+    auto hat = node ("hat", DrumKind::hat, 360, 110, 0, 0.2f, RollMode::roll);
     hat.seqLength = 16; hat.gain = 0.4f;
     for (int i = 0; i < 16; i += 2) setStep (hat, i, 0.55f, i % 4 == 0 ? 1.0f : 0.7f);
-    auto snare = node ("snare", DrumKind::snare, 0, 0, 0, 0.1f, RollMode::none);
+    auto snare = node ("snare", DrumKind::snare, 360, 290, 0, 0.1f, RollMode::none);
     snare.seqLength = 16; setStep (snare, 4, 0.9f); setStep (snare, 12, 0.85f);
-    auto blip = node ("blip", DrumKind::blip, 0, 0, 0, 0.35f, RollMode::stutter);
+    auto blip = node ("blip", DrumKind::blip, 600, 200, 0, 0.35f, RollMode::stutter);
     blip.seqLength = 12; blip.gain = 0.45f;
     setStep (blip, 3, 0.7f, 0.7f); setStep (blip, 7, 0.6f, 0.6f); setStep (blip, 10, 0.8f);
     p.nodes = { kick, hat, snare, blip };
+    p.wires = {
+        wire ("w1", "kick", "hat", 0.85f, 1), wire ("w2", "kick", "snare", 0.7f, 2),
+        wire ("w3", "snare", "blip", 0.45f, 3), wire ("w4", "hat", "blip", 0.35f, 2),
+        wire ("w5", "blip", "kick", 0.4f, 1),
+    };
     p.settings.bpm = 124.0f; p.settings.swing = 0.12f;
     return p;
 }
@@ -672,17 +677,22 @@ Patch seqBrokenSeven()
     Patch p;
     p.name = "Seq Broken Seven";
     p.settings.mode = PatchMode::sequencer;
-    auto kick = node ("kick", DrumKind::kick, 0, 0, 0, 0.0f, RollMode::none);
+    auto kick = node ("kick", DrumKind::kick, 120, 200, 16, 0.0f, RollMode::none);
     kick.seqLength = 7; setStep (kick, 0, 1.0f); setStep (kick, 3, 0.8f);
-    auto rim = node ("rim", DrumKind::rim, 0, 0, 0, 0.25f, RollMode::stutter);
+    auto rim = node ("rim", DrumKind::rim, 360, 110, 0, 0.25f, RollMode::stutter);
     rim.seqLength = 5; setStep (rim, 1, 0.7f); setStep (rim, 3, 0.55f, 0.7f);
-    auto hat = node ("hat", DrumKind::hat, 0, 0, 0, 0.4f, RollMode::roll);
+    auto hat = node ("hat", DrumKind::hat, 360, 290, 0, 0.4f, RollMode::roll);
     hat.seqLength = 16; hat.gain = 0.35f;
     for (int i = 0; i < 16; ++i) if (i % 3 != 0) setStep (hat, i, 0.4f + (i % 2) * 0.2f, 0.8f);
-    auto tex = node ("tex", DrumKind::texture, 0, 0, 0, 0.0f, RollMode::none);
+    auto tex = node ("tex", DrumKind::texture, 600, 200, 0, 0.0f, RollMode::none);
     tex.seqLength = 16; tex.gain = 0.4f; setStep (tex, 0, 0.6f); setStep (tex, 8, 0.5f, 0.7f);
     tex.fx.reverbSend = 0.55f;
     p.nodes = { kick, rim, hat, tex };
+    p.wires = {
+        wire ("w1", "kick", "rim", 0.7f, 3), wire ("w2", "kick", "hat", 0.8f, 1),
+        wire ("w3", "rim", "hat", 0.5f, 2), wire ("w4", "hat", "tex", 0.3f, 4),
+        wire ("w5", "tex", "kick", 0.35f, 3), wire ("w6", "hat", "rim", 0.4f, 1),
+    };
     p.settings.bpm = 118.0f; p.settings.chaos = 0.12f; p.settings.swing = 0.2f;
     return p;
 }
@@ -692,18 +702,23 @@ Patch seqHatRain()
     Patch p;
     p.name = "Seq Hat Rain";
     p.settings.mode = PatchMode::sequencer;
-    auto kick = node ("kick", DrumKind::kick, 0, 0, 0, 0.0f, RollMode::none);
+    auto kick = node ("kick", DrumKind::kick, 120, 200, 16, 0.0f, RollMode::none);
     kick.seqLength = 16; setStep (kick, 0, 0.9f); setStep (kick, 10, 0.7f);
-    auto h1 = node ("h1", DrumKind::hat, 0, 0, 0, 0.5f, RollMode::roll);
+    auto h1 = node ("h1", DrumKind::hat, 360, 110, 0, 0.5f, RollMode::roll);
     h1.seqLength = 16; h1.gain = 0.35f; h1.fx.pan = -0.4f;
     for (int i = 0; i < 16; ++i) setStep (h1, i, 0.3f + (i % 4) * 0.1f, 0.55f + (i % 3) * 0.1f);
-    auto h2 = node ("h2", DrumKind::openhat, 0, 0, 0, 0.1f, RollMode::none);
+    auto h2 = node ("h2", DrumKind::openhat, 360, 290, 0, 0.1f, RollMode::none);
     h2.seqLength = 12; h2.gain = 0.4f; h2.fx.pan = 0.35f; h2.fx.reverbSend = 0.3f;
     setStep (h2, 2, 0.6f); setStep (h2, 6, 0.5f, 0.7f); setStep (h2, 9, 0.7f);
-    auto blip = node ("blip", DrumKind::blip, 0, 0, 0, 0.45f, RollMode::burst);
+    auto blip = node ("blip", DrumKind::blip, 600, 200, 0, 0.45f, RollMode::burst);
     blip.seqLength = 9; blip.gain = 0.4f;
     setStep (blip, 1, 0.7f, 0.6f); setStep (blip, 4, 0.55f); setStep (blip, 7, 0.8f, 0.75f);
     p.nodes = { kick, h1, h2, blip };
+    p.wires = {
+        wire ("w1", "kick", "h1", 0.9f, 1), wire ("w2", "h1", "h2", 0.5f, 2),
+        wire ("w4", "h2", "blip", 0.45f, 1),
+        wire ("w5", "blip", "kick", 0.35f, 3), wire ("w6", "kick", "h2", 0.6f, 3),
+    };
     p.settings.bpm = 140.0f; p.settings.swing = 0.28f;
     p.lfos[0] = { true, LfoShape::sine, true, 0.5f, 3, 0.0f, false };
     p.modRoutes.push_back ({ true, 0, ModTarget::seqChance, "h1", {}, 0.5f });

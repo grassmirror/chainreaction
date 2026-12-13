@@ -18,8 +18,35 @@ PatchGraphComponent::PatchGraphComponent (ChainEngine& e)
 void PatchGraphComponent::timerCallback()
 {
     flashIds = engine.consumeFlashes();
+    spreadStackedNodes();
     keepNodesInside();
     repaint();
+}
+
+void PatchGraphComponent::spreadStackedNodes()
+{
+    if (! isShowing() || (float) getWidth() < nodeW * 3.0f || (float) getHeight() < nodeH * 3.0f || dragNode.isNotEmpty())
+        return;
+    const auto nodes = engine.getNodes();
+    bool stacked = false;
+    for (size_t i = 0; i < nodes.size() && ! stacked; ++i)
+        for (size_t j = i + 1; j < nodes.size() && ! stacked; ++j)
+            stacked = std::abs (nodes[i].x - nodes[j].x) < 12.0f && std::abs (nodes[i].y - nodes[j].y) < 12.0f;
+    if (! stacked)
+        return;
+
+    const auto centre = getLocalBounds().toFloat().withTrimmedBottom (28.0f).getCentre();
+    const float rx = juce::jmax (nodeW, (float) getWidth() * 0.5f - nodeW * 0.5f - 40.0f);
+    const float ry = juce::jmax (nodeH, (float) getHeight() * 0.5f - nodeH * 0.5f - 48.0f);
+    const auto count = (float) nodes.size();
+    for (size_t i = 0; i < nodes.size(); ++i)
+    {
+        const float a = juce::MathConstants<float>::twoPi * (float) i / count - juce::MathConstants<float>::halfPi;
+        engine.updateNodePosition (nodes[i].id,
+                                   centre.x + std::cos (a) * rx - nodeW * 0.5f,
+                                   centre.y + std::sin (a) * ry - nodeH * 0.5f);
+    }
+    if (onPatchChanged) onPatchChanged();
 }
 
 void PatchGraphComponent::keepNodesInside()
@@ -366,7 +393,9 @@ void PatchGraphComponent::showCanvasMenu (juce::Point<float> pos)
     if (nodeId.isNotEmpty())
         menu.addItem (100, "Delete module");
 
-    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (this),
+    const auto screenPos = localPointToGlobal (pos.toInt());
+    menu.showMenuAsync (juce::PopupMenu::Options()
+                            .withTargetScreenArea ({ screenPos.x, screenPos.y, 1, 1 }),
                         [this, pos, nodeId] (int result)
                         {
                             if (result >= 1 && result < (int) DrumKind::count + 1)

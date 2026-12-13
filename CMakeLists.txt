@@ -65,6 +65,7 @@ target_sources(ChainReaction
         Source/PatchGraphComponent.cpp
         Source/Presets.cpp
         Source/Palettes.cpp
+        Source/Patterns.cpp
         Source/LockEditor.cpp
         Source/SequencerComponent.cpp
         Source/ModMatrixComponent.cpp

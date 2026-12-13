@@ -47,10 +47,13 @@ Inspired by Peak Oil / adjacent: K Wata, Low End Activist, Paperclip Minimiser, 
 - Palette presets — tones/FX/master only, no graph ← *shipped*
 - More packs + **randomize palette** (pick a random skin, keep graph) ← *shipped*
 - Hebbian on tone — neural drifts color/cutoff over a take ← *shipped*
+- More palette packs
+- Palette morph matrix — XY pad crossfading 2–4 palettes live
 
 ### Sample world
 - One-shot starter libraries (clicks, vinyl dust, room tones)
 - Resample / freeze — bounce a bar into a new Sample node
+- Zoomable sample editor — mouse trim, fades, slice markers → new Sample modules
 
 ### Look & feel
 - Minimal dark hardware UI — monochrome, monospace letter-spaced type, roomy rounded cards, hairline grids
@@ -58,11 +61,17 @@ Inspired by Peak Oil / adjacent: K Wata, Low End Activist, Paperclip Minimiser, 
 - Curve displays with draggable nodes — EQ / filter response, envelope shape
 - Shared component kit across graph, sequencer, neural, mixer, mod matrix
 - Help panel on hover — explains what each control / module does
-- Right-click menu opens at the cursor on the graph
+- Right-click menu opens at the cursor on the graph ← *shipped*
+- Mixer strips: big mute/solo buttons under the fader, larger pan / EQ controls ← *shipped*
+
+### Space
+- Stereo width per module + master
 
 ### Patterns
-- Sequencer "Randomize pattern" only — steps change, sound stays
-- Musical pattern library + generator (Patternarium-style): genre families, role-aware parts, small mutations, favourites
+- ~~Sequencer "Randomize pattern" only — steps change, sound stays~~ — shipped (Roll / Roll lane)
+- ~~Musical pattern library + generator (Patternarium-style): genre families, role-aware parts, small mutations, favourites~~ — shipped
 
 ### Control
+- Type-in BPM, whole numbers only ← *shipped*
+- Spacebar starts / stops playback ← *shipped*
 - MIDI mapping tab — MIDI learn any per-module / global parameter to a CC (Korg nanoKONTROL), with range, invert, toggle/trigger buttons; saved with the patch

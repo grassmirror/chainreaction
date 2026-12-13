@@ -91,9 +91,121 @@ SequencerComponent::SequencerComponent (ChainEngine& e)
     };
     addAndMakeVisible (clearLaneButton);
 
+    styleBox.addItemList (Patterns::styleNames(), 1);
+    styleBox.setSelectedId (1, juce::dontSendNotification);
+    styleBox.setTooltip ("Groove family for Roll pattern / Roll lane");
+    addAndMakeVisible (styleBox);
+
+    variationLabel.setText ("VARIATION", juce::dontSendNotification);
+    variationLabel.setFont (Theme::caption (9.5f));
+    variationLabel.setColour (juce::Label::textColourId, juce::Colour (textMuted));
+    variationLabel.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (variationLabel);
+    variationSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    variationSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    variationSlider.setRange (0.0, 1.0, 0.01);
+    variationSlider.setValue (0.3, juce::dontSendNotification);
+    variationSlider.setTooltip ("How far rolls and Vary stray from the stock groove (ghosts, pickups, chance, shifts)");
+    addAndMakeVisible (variationSlider);
+
+    rollButton.setTooltip ("New musical pattern on every lane — sounds and FX stay the same");
+    rollButton.setColour (juce::TextButton::buttonColourId, juce::Colour (Theme::ink));
+    rollButton.setColour (juce::TextButton::textColourOffId, juce::Colour (Theme::bg));
+    rollButton.onClick = [this] { rollPattern (false); };
+    rollLaneButton.setTooltip ("New part for the selected lane only");
+    rollLaneButton.onClick = [this] { rollPattern (true); };
+    varyButton.setTooltip ("Nudge the current steps: ghosts, pickups, chance, small shifts — keeps the backbone");
+    varyButton.onClick = [this]
+    {
+        engine.varyPattern ((float) variationSlider.getValue() * 0.8f + 0.15f);
+        patternChanged ("Varied");
+    };
+    likeButton.setTooltip ("Save this groove to your favourites — liked grooves also steer future rolls");
+    likeButton.onClick = [this]
+    {
+        const auto name = Patterns::styleNames()[(int) lastStyle] + ui (" · ")
+                          + juce::Time::getCurrentTime().formatted ("%b %d %H:%M");
+        favourites.push_back (engine.capturePattern (lastStyle, name));
+        Patterns::saveFavourites (favourites);
+        patternStatus.setText ("Liked: " + name, juce::dontSendNotification);
+    };
+    favouritesButton.onClick = [this] { showFavouritesMenu(); };
+    for (auto* b : { &rollButton, &rollLaneButton, &varyButton, &likeButton, &favouritesButton })
+        addAndMakeVisible (*b);
+
+    patternStatus.setFont (juce::FontOptions (10.0f));
+    patternStatus.setColour (juce::Label::textColourId, juce::Colour (textMuted));
+    patternStatus.setJustificationType (juce::Justification::centredRight);
+    addAndMakeVisible (patternStatus);
+    favourites = Patterns::loadFavourites();
+
     refreshFromEngine();
     syncDetailControls (false);
     startTimerHz (24);
+}
+
+void SequencerComponent::rollPattern (bool laneOnly)
+{
+    if (laneOnly && selectedNodeId.isEmpty())
+        return;
+    const auto chosen = (Patterns::Style) juce::jmax (0, styleBox.getSelectedItemIndex());
+    const auto used = engine.generatePattern (chosen, (float) variationSlider.getValue(),
+                                              laneOnly ? selectedNodeId : juce::String(), favourites);
+    if (! laneOnly)
+        lastStyle = used;
+    patternChanged ((laneOnly ? "Lane: " : "Rolled: ") + Patterns::styleNames()[(int) used]);
+}
+
+void SequencerComponent::patternChanged (const juce::String& status)
+{
+    patternStatus.setText (status, juce::dontSendNotification);
+    refreshFromEngine();
+    syncDetailControls (false);
+    if (onPatchChanged) onPatchChanged();
+}
+
+void SequencerComponent::showFavouritesMenu()
+{
+    juce::PopupMenu menu, toLane, remove;
+    if (favourites.empty())
+        menu.addItem (-1, "No favourites yet - press Like on a groove you enjoy", false);
+    for (int i = 0; i < (int) favourites.size(); ++i)
+    {
+        menu.addItem (1 + i, favourites[(size_t) i].name);
+        toLane.addItem (1001 + i, favourites[(size_t) i].name, selectedNodeId.isNotEmpty());
+        remove.addItem (2001 + i, favourites[(size_t) i].name);
+    }
+    if (! favourites.empty())
+    {
+        menu.addSeparator();
+        menu.addSubMenu ("Apply to selected lane", toLane, selectedNodeId.isNotEmpty());
+        menu.addSubMenu ("Delete", remove);
+    }
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&favouritesButton),
+                        [this] (int result)
+                        {
+                            const int count = (int) favourites.size();
+                            if (result >= 1 && result <= count)
+                            {
+                                const auto& f = favourites[(size_t) result - 1];
+                                engine.applyPatternFavourite (f);
+                                lastStyle = f.style;
+                                patternChanged ("Favourite: " + f.name);
+                            }
+                            else if (result >= 1001 && result <= 1000 + count)
+                            {
+                                const auto& f = favourites[(size_t) result - 1001];
+                                engine.applyPatternFavourite (f, selectedNodeId);
+                                patternChanged ("Lane from: " + f.name);
+                            }
+                            else if (result >= 2001 && result <= 2000 + count)
+                            {
+                                favourites.erase (favourites.begin() + (result - 2001));
+                                Patterns::saveFavourites (favourites);
+                                patternStatus.setText ("Favourite deleted", juce::dontSendNotification);
+                            }
+                        });
 }
 
 void SequencerComponent::timerCallback()
@@ -213,7 +325,7 @@ juce::Rectangle<int> SequencerComponent::laneBounds (int index) const
 {
     auto grid = getLocalBounds().reduced (10, 8);
     grid.removeFromBottom (detailH + 8);
-    grid.removeFromTop (headerH);
+    grid.removeFromTop (toolbarH + headerH);
     return { grid.getX(), grid.getY() + index * (laneH + laneGap) - scrollY, grid.getWidth(), laneH };
 }
 
@@ -268,6 +380,22 @@ void SequencerComponent::setVelocityAt (int laneIndex, int step, float velocity)
 
 void SequencerComponent::layoutDetail()
 {
+    {
+        auto bar = getLocalBounds().reduced (10, 8).removeFromTop (toolbarH).withTrimmedBottom (8).reduced (4, 0);
+        auto place = [&bar] (juce::Component& c, int w) { c.setBounds (bar.removeFromLeft (w)); bar.removeFromLeft (6); };
+        place (styleBox, 150);
+        place (rollButton, 98);
+        place (rollLaneButton, 78);
+        place (varyButton, 52);
+        place (likeButton, 52);
+        place (favouritesButton, 92);
+        bar.removeFromLeft (6);
+        variationLabel.setBounds (bar.removeFromLeft (70));
+        variationSlider.setBounds (bar.removeFromLeft (120));
+        bar.removeFromLeft (8);
+        patternStatus.setBounds (bar);
+    }
+
     auto detail = getLocalBounds().reduced (10, 8).removeFromBottom (detailH);
     auto top = detail.removeFromTop (28);
     lengthLabel.setBounds (top.removeFromLeft (90));
@@ -298,7 +426,7 @@ void SequencerComponent::paint (juce::Graphics& g)
     g.setColour (juce::Colour (stroke));
     g.drawRoundedRectangle (bounds.reduced (0.5f), 18.0f, 1.0f);
 
-    auto header = getLocalBounds().reduced (10, 8).removeFromTop (headerH);
+    auto header = getLocalBounds().reduced (10, 8).withTrimmedTop (toolbarH).removeFromTop (headerH);
     g.setColour (juce::Colour (textMuted));
     g.setFont (Theme::caption (10.0f));
     g.drawText ("LANE", header.removeFromLeft (labelW).withTrimmedLeft (8), juce::Justification::centredLeft);
@@ -329,7 +457,7 @@ void SequencerComponent::paint (juce::Graphics& g)
     {
         const auto& n = nodes[(size_t) li];
         auto lane = laneBounds (li);
-        if (lane.getBottom() < headerH || lane.getY() > getHeight() - detailH)
+        if (lane.getBottom() < toolbarH + headerH || lane.getY() > getHeight() - detailH)
             continue;
 
         const bool selected = n.id == selectedNodeId;

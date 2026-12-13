@@ -63,6 +63,22 @@ private:
     juce::TextButton clearStepButton { "Clear step" };
     juce::TextButton clearLaneButton { "Clear lane" };
 
+    // Pattern generator toolbar
+    void rollPattern (bool laneOnly);
+    void showFavouritesMenu();
+    void patternChanged (const juce::String& status);
+    juce::ComboBox styleBox;
+    juce::Label variationLabel;
+    juce::Slider variationSlider;
+    juce::TextButton rollButton { "Roll pattern" };
+    juce::TextButton rollLaneButton { "Roll lane" };
+    juce::TextButton varyButton { "Vary" };
+    juce::TextButton likeButton { "Like" };
+    juce::TextButton favouritesButton { "Favourites" };
+    juce::Label patternStatus;
+    std::vector<Patterns::Favourite> favourites;
+    Patterns::Style lastStyle = Patterns::Style::any;
+
     bool syncing = false;
 
     static constexpr int labelW = 92;
@@ -71,6 +87,7 @@ private:
     static constexpr int laneGap = 6;
     static constexpr int detailH = 220;
     static constexpr int headerH = 28;
+    static constexpr int toolbarH = 40;
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (SequencerComponent)
 };
